@@ -8,8 +8,9 @@
 <div id="fxOverlay" class="hidden fixed inset-0 z-40 bg-gray-900/50"></div>
 
 <!-- ============ Modal: Nova venda ============ -->
-<div id="mdVenda" class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-  <form id="frmVenda" class="relative w-full max-w-4xl my-6 bg-white rounded-2xl shadow-xl" novalidate>
+<div id="mdVenda" role="dialog" aria-modal="true" aria-labelledby="frmTitulo" aria-describedby="frmSub"
+  class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+  <form id="frmVenda" tabindex="-1" class="relative w-full max-w-4xl my-6 bg-white rounded-2xl shadow-xl focus:outline-none" novalidate>
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
         <h2 id="frmTitulo" class="text-lg font-semibold">Nova venda</h2>
@@ -30,12 +31,13 @@
 </div>
 
 <!-- ============ Modal: Importar planilha ============ -->
-<div id="mdImport" class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-  <div class="relative w-full max-w-5xl my-6 bg-white rounded-2xl shadow-xl">
+<div id="mdImport" role="dialog" aria-modal="true" aria-labelledby="impTitulo" aria-describedby="impSub"
+  class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+  <div tabindex="-1" class="relative w-full max-w-5xl my-6 bg-white rounded-2xl shadow-xl focus:outline-none">
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
-        <h2 class="text-lg font-semibold">Importar várias vendas</h2>
-        <p class="text-xs text-gray-500">Baixe o modelo, preencha a aba “Dados” e envie o arquivo</p>
+        <h2 id="impTitulo" class="text-lg font-semibold">Importar várias vendas</h2>
+        <p id="impSub" class="text-xs text-gray-500">Baixe o modelo, preencha a aba “Dados” e envie o arquivo</p>
       </div>
       <button type="button" data-fechar class="flex p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </div>
@@ -72,12 +74,13 @@
 </div>
 
 <!-- ============ Modal: Configurações ============ -->
-<div id="mdConfig" class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-  <form id="frmConfig" class="relative w-full max-w-3xl my-6 bg-white rounded-2xl shadow-xl" novalidate>
+<div id="mdConfig" role="dialog" aria-modal="true" aria-labelledby="cfgTitulo" aria-describedby="cfgSub"
+  class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+  <form id="frmConfig" tabindex="-1" class="relative w-full max-w-3xl my-6 bg-white rounded-2xl shadow-xl focus:outline-none" novalidate>
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
-        <h2 class="text-lg font-semibold">Configurações</h2>
-        <p class="text-xs text-gray-500">Alterações gravadas direto na planilha</p>
+        <h2 id="cfgTitulo" class="text-lg font-semibold">Configurações</h2>
+        <p id="cfgSub" class="text-xs text-gray-500">Alterações gravadas direto na planilha</p>
       </div>
       <button type="button" data-fechar class="flex p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </div>
@@ -127,14 +130,11 @@
     ['Produto e valores',   ['produto', 'cdu', 'sms', 'saas', 'cloud', 'servRecorrente', 'saastizado', 'servico']],
     ['Outras informações',  ['carCupDesc', 'origem', 'carencia', 'responsavel', 'dataChegada', 'dataUpload', 'obs', 'info']]
   ];
-  const MESES_PT = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
 
   let CFG = null;           // vem de getFormularioConfig()
   let importaveis = [];     // linhas válidas da importação
 
-  const $ = id => document.getElementById(id);
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const normalizar = v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // $, esc, normalizar, MESES e NOMES_MES_LONGO vêm do Comum.html
   const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   /** Ícone Material Symbols (o nome precisa estar em icon_names, no <head> do Index.html). */
   const icone = (nome, cls = '') => `<span class="material-symbols-outlined ${cls}" aria-hidden="true">${nome}</span>`;
@@ -153,14 +153,69 @@
   }
 
   // ---------------- Modal helpers ----------------
-  function abrir(id) { $('fxOverlay').classList.remove('hidden'); $(id).classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
-  function fechar() {
-    ['mdVenda', 'mdImport', 'mdConfig', 'fxOverlay'].forEach(i => $(i).classList.add('hidden'));
-    document.body.style.overflow = '';
+  // Acessibilidade: o modal aberto prende o foco (Tab/Shift+Tab circulam dentro dele), o dashboard
+  // atrás fica "inert" (não recebe foco nem clique), Esc ou clique fora fecham, e ao fechar o foco
+  // volta para o botão que abriu.
+  const MODAIS = ['mdVenda', 'mdImport', 'mdConfig'];
+  const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
+                   'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  let modalAberto = null;   // id do modal aberto
+  let focoAntes = null;     // elemento que tinha o foco antes de abrir
+
+  const painel = id => $(id).firstElementChild;                        // caixa branca do modal
+  const focaveis = el => [...el.querySelectorAll(FOCAVEIS)].filter(x => x.getClientRects().length);
+
+  function abrir(id) {
+    if (!modalAberto) focoAntes = document.activeElement;
+    MODAIS.forEach(m => $(m).classList.toggle('hidden', m !== id));
+    $('fxOverlay').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    const app = document.getElementById('app');
+    if (app) app.inert = true;
+    modalAberto = id;
+    const p = painel(id);
+    (focaveis(p)[0] || p).focus();
   }
+
+  function fechar() {
+    MODAIS.concat('fxOverlay').forEach(i => $(i).classList.add('hidden'));
+    document.body.style.overflow = '';
+    const app = document.getElementById('app');
+    if (app) app.inert = false;
+    const voltar = focoAntes;
+    modalAberto = null; focoAntes = null;
+    if (voltar && voltar.isConnected && voltar !== document.body && typeof voltar.focus === 'function') voltar.focus();
+  }
+
+  /** Depois que os campos do formulário de venda carregam, leva o foco ao 1º campo editável. */
+  function focarPrimeiroCampo() {
+    if (modalAberto !== 'mdVenda') return;
+    const el = $('frmCorpo').querySelector('input:not([readonly]):not([disabled]), select:not([disabled])');
+    if (el) el.focus();
+  }
+
   document.querySelectorAll('[data-fechar]').forEach(b => b.addEventListener('click', fechar));
   $('fxOverlay').addEventListener('click', fechar);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+
+  // Clique fora da caixa branca fecha. Só conta se o clique COMEÇOU fora também
+  // (arrastar para selecionar texto de dentro para fora não fecha o modal).
+  MODAIS.forEach(id => {
+    const fundo = $(id);
+    let comecouNoFundo = false;
+    fundo.addEventListener('mousedown', e => { comecouNoFundo = e.target === fundo; });
+    fundo.addEventListener('click', e => { if (e.target === fundo && comecouNoFundo) fechar(); comecouNoFundo = false; });
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!modalAberto) return;
+    if (e.key === 'Escape') { e.preventDefault(); fechar(); return; }
+    if (e.key !== 'Tab') return;
+    const p = painel(modalAberto), lista = focaveis(p);
+    if (!lista.length) { e.preventDefault(); p.focus(); return; }
+    const primeiro = lista[0], ultimo = lista[lista.length - 1], atual = document.activeElement;
+    if (e.shiftKey && (atual === primeiro || atual === p || !p.contains(atual))) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && (atual === ultimo || !p.contains(atual))) { e.preventDefault(); primeiro.focus(); }
+  });
 
   function toast(msg, ok = true) {
     const t = $('fxToast');
@@ -186,7 +241,7 @@
 
   // ================= NOVA VENDA =================
   function montarFormulario() {
-    const mesAtual = MESES_PT[new Date().getMonth()];
+    const mesAtual = MESES[new Date().getMonth()];
     const campoHtml = campo => {
       if (campo === 'mes') {
         return `<label class="text-xs font-medium text-gray-600">Mês (aba) *
@@ -318,7 +373,7 @@
   window.abrirNovaVenda = () => {
     modoFormulario(null);
     abrir('mdVenda');
-    carregarConfig(() => montarFormulario());
+    carregarConfig(() => { montarFormulario(); focarPrimeiroCampo(); });
   };
 
   // ================= EDIÇÃO (duplo clique na tabela) =================
@@ -327,7 +382,7 @@
   window.abrirEdicao = venda => {
     modoFormulario(venda);
     abrir('mdVenda');
-    carregarConfig(() => { montarFormulario(); preencherFormulario(venda); });
+    carregarConfig(() => { montarFormulario(); preencherFormulario(venda); focarPrimeiroCampo(); });
   };
 
   const fmtNum = n => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -433,11 +488,11 @@
 
   /** Aceita JAN, Janeiro, jan/26, 1, 01… -> "JAN" */
   function mesDe(v) {
-    if (v instanceof Date) return MESES_PT[v.getMonth()];
+    if (v instanceof Date) return MESES[v.getMonth()];
     const n = Number(v);
-    if (Number.isInteger(n) && n >= 1 && n <= 12) return MESES_PT[n - 1];
+    if (Number.isInteger(n) && n >= 1 && n <= 12) return MESES[n - 1];
     const s = normalizar(v).slice(0, 3);
-    return MESES_PT.includes(s) ? s : '';
+    return MESES.includes(s) ? s : '';
   }
   const dataISO = v => {
     if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
@@ -557,8 +612,6 @@
   });
 
   // ================= CONFIGURAÇÕES =================
-  const NOMES_MES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-                           'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const fmtValor = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   /** Preenche o campo com a meta atual do mês escolhido (dados já carregados no dashboard). */
@@ -573,9 +626,9 @@
   window.abrirConfiguracoes = () => {
     if (!S.dados) return toast('Aguarde o carregamento dos dados.', false);
     const meses = S.dados.meses.filter(m => m.existe);
-    const padrao = S.filtro.mes || MESES_PT[new Date().getMonth()];
+    const padrao = S.filtro.mes || MESES[new Date().getMonth()];
     $('cfgMes').innerHTML = meses.map(m => {
-      const i = MESES_PT.indexOf(m.aba);
+      const i = MESES.indexOf(m.aba);
       return `<option value="${esc(m.aba)}" ${m.aba === padrao ? 'selected' : ''}>${esc(i >= 0 ? NOMES_MES_LONGO[i] : m.aba)}</option>`;
     }).join('');
     preencherMeta();

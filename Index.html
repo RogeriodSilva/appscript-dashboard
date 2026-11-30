@@ -179,12 +179,13 @@
     </section>
   </main>
 
+<!-- $, esc, normalizar e os nomes dos meses (compartilhados com o Formulario.html) -->
+<?!= include('Comum'); ?>
+
 <script>
   // ================= Configuração do front =================
   const COR = '#257de0', COR_HOVER = '#1a63b8', COR_OK = '#16a34a', COR_META = '#cbd5e1';
   const PAGE = 15;   // linhas por página padrão (o usuário pode mudar embaixo da tabela)
-  const NOMES_MES = { JAN:'Jan', FEV:'Fev', MAR:'Mar', ABR:'Abr', MAI:'Mai', JUN:'Jun',
-                      JUL:'Jul', AGO:'Ago', SET:'Set', OUT:'Out', NOV:'Nov', DEZ:'Dez' };
 
   // Filtros: campo da venda + chave da lista na aba LISTA (normalizada)
   const FILTROS = [
@@ -233,13 +234,11 @@
   S.colVisiveis = new Set(COLUNAS_PADRAO);
   try { const c = JSON.parse(localStorage.getItem('dashboard.colunas')); if (Array.isArray(c) && c.length) S.colVisiveis = new Set(c); } catch (e) {}
   const charts = {};
-  const $ = id => document.getElementById(id);
   const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
   const brl2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
   const int = new Intl.NumberFormat('pt-BR');
   const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm = s => String(s ?? '').trim().toUpperCase();
   const semAcento = s => norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
   const grupoDe = status => { const s = semAcento(status); const g = STATUS_GRUPOS.find(g => g.status.includes(s)); return g ? g.id : null; };
@@ -508,7 +507,7 @@
 
     if (S.sortK) {
       const k = S.sortK, d = S.sortDir, col = S.colunas.find(c => c.k === k);
-      const ordemMes = Object.keys(NOMES_MES);
+      const ordemMes = MESES;
       lista.sort((a, b) => {
         if (k === 'mes') return (ordemMes.indexOf(a.mes) - ordemMes.indexOf(b.mes)) * d;
         if (col && col.num) return ((a[k] || 0) - (b[k] || 0)) * d;

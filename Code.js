@@ -83,9 +83,6 @@ function onOpen() {
     .createMenu('📊 Dashboard')
     .addItem('Abrir dashboard', 'abrirDashboard')
     .addItem('Limpar cache', 'limparCache')
-    .addSeparator()
-    .addItem('Gerar dados de exemplo', 'gerarDadosExemplo')
-    .addItem('Apagar dados de exemplo', 'limparDadosExemplo')
     .addToUi();
 }
 
@@ -148,41 +145,54 @@ function getDashboardData(forcar) {
 function lerMes_(sheet, aba, ordem) {
   const values = sheet.getDataRange().getValues();
 
-  // 1) Linha de cabeçalho
-  let hRow = -1;
-  for (let r = 0; r < Math.min(10, values.length); r++) {
-    if (values[r].some(c => normalizar_(c) === CONFIG.TEXTO_CABECALHO)) { hRow = r; break; }
-  }
-  if (hRow < 0) return { aba: aba, ordem: ordem, existe: true, erro: 'Cabeçalho não encontrado', meta: 0, recorrentePlanilha: 0, vendas: [] };
+  // 1) Cabeçalho e mapa campo -> coluna
+  const cab = lerCabecalho_(values);
+  if (!cab) return { aba: aba, ordem: ordem, existe: true, erro: 'Cabeçalho não encontrado', meta: 0, recorrentePlanilha: 0, vendas: [] };
 
-  // 2) Mapa coluna -> campo (pelo nome do cabeçalho)
-  const colunas = {};
-  values[hRow].forEach((h, c) => {
-    const n = normalizar_(h);
-    let campo = MAPA_COLUNAS[n];
-    if (!campo && n.indexOf('INICIOCAR') === 0) campo = 'carencia'; // "INÍCIO CARÊNCIA/TÉRMINO"
-    if (campo && colunas[campo] === undefined) colunas[campo] = c;
-  });
-
-  // 3) Linhas de venda até "Subtotais"
+  // 2) Linhas de venda até "Subtotais"
   const vendas = [];
   let fim = values.length;
-  for (let r = hRow + 1; r < values.length; r++) {
+  for (let r = cab.linha + 1; r < values.length; r++) {
     const row = values[r];
-    if (row.some(c => normalizar_(c) === CONFIG.TEXTO_FIM)) { fim = r; break; }
+    if (ehLinhaFim_(row)) { fim = r; break; }
 
-    const v = lerLinha_(row, colunas);
+    const v = lerLinha_(row, cab.col);
     v.mes = aba; v.linha = r + 1;
 
     // Só conta como venda se tiver identificação
     if (v.razaoSocial || v.proposta || v.codCliente || v.oportunidade) vendas.push(v);
   }
 
-  // 4) META / Recorrente do bloco abaixo da tabela (aceita o rótulo "Realizado" ou "Recorrente")
+  // 3) META / Recorrente do bloco abaixo da tabela (aceita o rótulo "Realizado" ou "Recorrente")
   const meta = valorAoLado_(values, fim, 'META');
   const recorrente = valorAoLado_(values, fim, 'RECORRENTE') || valorAoLado_(values, fim, 'REALIZADO');
 
   return { aba: aba, ordem: ordem, existe: true, meta: meta, recorrentePlanilha: recorrente, vendas: vendas };
+}
+
+/**
+ * Acha a linha de cabeçalho (a que tem "RAZÃO SOCIAL", nas 10 primeiras linhas) e monta o mapa
+ * campo -> índice da coluna (0-based) pelo nome de cada cabeçalho.
+ * Retorna { linha (0-based), col } ou null se não achar.
+ */
+function lerCabecalho_(values) {
+  for (let r = 0; r < Math.min(10, values.length); r++) {
+    if (!values[r].some(c => normalizar_(c) === CONFIG.TEXTO_CABECALHO)) continue;
+    const col = {};
+    values[r].forEach((h, c) => {
+      const n = normalizar_(h);
+      let campo = MAPA_COLUNAS[n];
+      if (!campo && n.indexOf('INICIOCAR') === 0) campo = 'carencia';   // "INÍCIO CARÊNCIA/TÉRMINO"
+      if (campo && col[campo] === undefined) col[campo] = c;
+    });
+    return { linha: r, col: col };
+  }
+  return null;
+}
+
+/** A linha "Subtotais", que marca o fim da tabela de vendas. */
+function ehLinhaFim_(row) {
+  return row.some(c => normalizar_(c) === CONFIG.TEXTO_FIM);
 }
 
 /**
@@ -250,36 +260,25 @@ function numero_(v) {
   return isNaN(n) ? 0 : n;
 }
 
-// ------------------------------------------------------------------ Escrita na planilha (usado por Cadastro.gs e Exemplo.gs)
+// ------------------------------------------------------------------ Escrita na planilha (usado por Cadastro.gs e Configuracoes.gs)
 
-/** Acha cabeçalho, colunas, linha "Subtotais", linhas vazias e linhas de exemplo. */
+/** Acha cabeçalho, colunas, linha "Subtotais" e linhas vazias. */
 function localizarTabela_(sh) {
   const values = sh.getDataRange().getValues();
-  let h = -1;
-  for (let r = 0; r < Math.min(10, values.length); r++) {
-    if (values[r].some(c => normalizar_(c) === CONFIG.TEXTO_CABECALHO)) { h = r; break; }
-  }
-  if (h < 0) return null;
-
-  const col = {};
-  values[h].forEach((t, c) => {
-    const n = normalizar_(t);
-    let campo = MAPA_COLUNAS[n];
-    if (!campo && n.indexOf('INICIOCAR') === 0) campo = 'carencia';
-    if (campo && col[campo] === undefined) col[campo] = c;
-  });
+  const cab = lerCabecalho_(values);
+  if (!cab) return null;
+  const h = cab.linha, col = cab.col;
 
   const chaves = ['razaoSocial', 'proposta', 'codCliente', 'oportunidade'].filter(k => col[k] !== undefined);
-  const linhasVazias = [], linhasExemplo = [];
+  const linhasVazias = [];
   let linhaFim = values.length + 1;
   for (let r = h + 1; r < values.length; r++) {
-    if (values[r].some(c => normalizar_(c) === CONFIG.TEXTO_FIM)) { linhaFim = r + 1; break; }
+    if (ehLinhaFim_(values[r])) { linhaFim = r + 1; break; }
     const vazia = chaves.every(k => values[r][col[k]] === '' || values[r][col[k]] === null);
     if (vazia) linhasVazias.push(r + 1);
-    if (col.info !== undefined && String(values[r][col.info]).trim() === '[EXEMPLO]') linhasExemplo.push(r + 1);
   }
   return { col: col, cabecalho: values[h], linhaCabecalho: h + 1, linhaFim: linhaFim,
-           linhasVazias: linhasVazias, linhasExemplo: linhasExemplo };
+           linhasVazias: linhasVazias };
 }
 
 /**

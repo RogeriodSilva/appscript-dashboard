@@ -1,0 +1,19 @@
+<!-- =====================================================================
+     Comum.html — funções e constantes usadas pelo Index.html e pelo Formulario.html.
+     Incluído no Index.html ANTES dos outros scripts com  <?!= include('Comum'); ?>
+     ===================================================================== -->
+<script>
+  const $ = id => document.getElementById(id);
+
+  /** Escapa texto para colocar dentro de HTML montado com template string. */
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /** Sem acento, sem espaço/pontuação, maiúsculo — igual ao normalizar_ do servidor (Code.js). */
+  const normalizar = v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  // Meses: código da aba (JAN..DEZ), nome completo e abreviado
+  const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  const NOMES_MES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+                           'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const NOMES_MES = Object.fromEntries(MESES.map((m, i) => [m, NOMES_MES_LONGO[i].slice(0, 3)]));   // { JAN: 'Jan', ... }
+</script>
