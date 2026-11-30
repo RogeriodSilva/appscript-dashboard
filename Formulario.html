@@ -1,0 +1,408 @@
+<!-- =====================================================================
+     Formulario.html — modal "Nova venda" e modal "Importar planilha"
+     Incluído no Index.html com  <?!= include('Formulario') ?>
+     ===================================================================== -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<!-- Fundo escuro -->
+<div id="fxOverlay" class="hidden fixed inset-0 z-40 bg-gray-900/50"></div>
+
+<!-- ============ Modal: Nova venda ============ -->
+<div id="mdVenda" class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+  <form id="frmVenda" class="relative w-full max-w-4xl my-6 bg-white rounded-2xl shadow-xl" novalidate>
+    <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+      <div>
+        <h2 class="text-lg font-semibold">Nova venda</h2>
+        <p class="text-xs text-gray-500">Campos com * são obrigatórios · campos com 🔒 são calculados pela planilha</p>
+      </div>
+      <button type="button" data-fechar class="p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar">✕</button>
+    </div>
+    <div id="frmCorpo" class="px-6 py-5 space-y-6 max-h-[70vh] overflow-y-auto">
+      <p class="text-sm text-gray-500">Carregando campos…</p>
+    </div>
+    <div id="frmErro" class="hidden mx-6 mb-2 p-3 rounded-lg bg-red-50 text-sm text-red-700"></div>
+    <div class="flex flex-wrap justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
+      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Cancelar</button>
+      <button type="submit" data-outra="1" class="px-4 py-2 text-sm font-medium rounded-lg border border-blue-600 text-blue-700 bg-white hover:bg-blue-50">Salvar e adicionar outra</button>
+      <button type="submit" class="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700">Salvar</button>
+    </div>
+  </form>
+</div>
+
+<!-- ============ Modal: Importar planilha ============ -->
+<div id="mdImport" class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+  <div class="relative w-full max-w-5xl my-6 bg-white rounded-2xl shadow-xl">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+      <div>
+        <h2 class="text-lg font-semibold">Importar várias vendas</h2>
+        <p class="text-xs text-gray-500">Baixe o modelo, preencha a aba “Dados” e envie o arquivo</p>
+      </div>
+      <button type="button" data-fechar class="p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar">✕</button>
+    </div>
+
+    <div class="px-6 py-5 space-y-5">
+      <ol class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+        <li class="p-4 rounded-xl border border-gray-200">
+          <p class="font-semibold">1. Baixe o modelo</p>
+          <p class="text-xs text-gray-500 mt-1 mb-3">Abas “Dados” (mesmas colunas de JAN–DEZ + MÊS) e “LISTA” (valores atuais).</p>
+          <button id="btnModelo" type="button" class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100">⬇ Baixar modelo .xlsx</button>
+        </li>
+        <li class="p-4 rounded-xl border border-gray-200">
+          <p class="font-semibold">2. Preencha</p>
+          <p class="text-xs text-gray-500 mt-1">Uma venda por linha. MÊS e RAZÃO SOCIAL são obrigatórios. Colunas cinzas são calculadas — deixe em branco.</p>
+        </li>
+        <li class="p-4 rounded-xl border border-gray-200">
+          <p class="font-semibold">3. Envie o arquivo</p>
+          <p class="text-xs text-gray-500 mt-1 mb-3">.xlsx, .xls ou .csv</p>
+          <input id="arqImport" type="file" accept=".xlsx,.xls,.csv"
+            class="block w-full text-xs file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-gray-100 file:text-sm file:font-medium hover:file:bg-gray-200">
+        </li>
+      </ol>
+
+      <div id="impResumo" class="hidden"></div>
+      <div id="impPrevia" class="hidden overflow-x-auto border border-gray-200 rounded-xl max-h-[45vh]"></div>
+    </div>
+
+    <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
+      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Cancelar</button>
+      <button id="btnImportar" type="button" disabled
+        class="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40">Inserir linhas</button>
+    </div>
+  </div>
+</div>
+
+<!-- Aviso rápido -->
+<div id="fxToast" class="hidden fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm text-white"></div>
+
+<script>
+(() => {
+  // ---------------- Configuração ----------------
+  const SECOES = [
+    ['Identificação',       ['mes', 'classif', 'status', 'chamado', 'proposta', 'oportunidade', 'opCrm', 'codCliente', 'razaoSocial']],
+    ['Equipe',              ['esn', 'gsn', 'arquiteto', 'segmento']],
+    ['Produto e valores',   ['produto', 'cdu', 'sms', 'saas', 'cloud', 'servRecorrente', 'saastizado', 'servico']],
+    ['Outras informações',  ['carCupDesc', 'origem', 'carencia', 'responsavel', 'dataChegada', 'dataUpload', 'obs', 'info']]
+  ];
+  const MESES_PT = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+
+  let CFG = null;           // vem de getFormularioConfig()
+  let importaveis = [];     // linhas válidas da importação
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const normalizar = v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  /** "R$ 1.500,50" | "1500.5" | 1500.5 -> 1500.5 */
+  function numeroBR(v) {
+    if (typeof v === 'number') return v;
+    let s = String(v ?? '').replace(/[R$\s]/g, '');
+    if (!s) return '';
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    const n = parseFloat(s);
+    return isNaN(n) ? '' : n;
+  }
+
+  // ---------------- Modal helpers ----------------
+  function abrir(id) { $('fxOverlay').classList.remove('hidden'); $(id).classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+  function fechar() {
+    ['mdVenda', 'mdImport', 'fxOverlay'].forEach(i => $(i).classList.add('hidden'));
+    document.body.style.overflow = '';
+  }
+  document.querySelectorAll('[data-fechar]').forEach(b => b.addEventListener('click', fechar));
+  $('fxOverlay').addEventListener('click', fechar);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+
+  function toast(msg, ok = true) {
+    const t = $('fxToast');
+    t.textContent = msg;
+    t.className = `fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm text-white ${ok ? 'bg-green-700' : 'bg-red-700'}`;
+    clearTimeout(t._t); t._t = setTimeout(() => t.classList.add('hidden'), 5000);
+  }
+
+  function carregarConfig(cb) {
+    if (CFG) return cb();
+    google.script.run
+      .withSuccessHandler(c => { CFG = c; cb(); })
+      .withFailureHandler(e => toast('Erro ao carregar campos: ' + (e.message || e), false))
+      .getFormularioConfig();
+  }
+
+  const coluna = campo => CFG.colunas.find(c => c.campo === campo);
+  const opcoesLista = campo => {
+    const chave = CFG.listasPorCampo[campo];
+    return chave && CFG.listas[chave] ? CFG.listas[chave].itens : null;
+  };
+  const obrigatorio = campo => CFG.obrigatorios.includes(campo);
+
+  // ================= NOVA VENDA =================
+  function montarFormulario() {
+    const mesAtual = MESES_PT[new Date().getMonth()];
+    const campoHtml = campo => {
+      if (campo === 'mes') {
+        return `<label class="text-xs font-medium text-gray-600">Mês (aba) *
+          <select name="mes" required class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm bg-white">
+            ${CFG.meses.map(m => `<option ${m === mesAtual ? 'selected' : ''}>${m}</option>`).join('')}
+          </select></label>`;
+      }
+      const col = coluna(campo);
+      if (!col) return '';
+      const rot = esc(col.titulo) + (obrigatorio(campo) ? ' *' : '');
+      const base = 'mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm';
+
+      if (col.formula) {
+        return `<label class="text-xs font-medium text-gray-600">🔒 ${rot}
+          <input name="${campo}" readonly tabindex="-1" data-formula
+            class="${base} bg-gray-100 text-gray-700 font-semibold cursor-not-allowed"
+            value="${campo === 'saastizado' ? brl.format(0) : 'Calculado pela planilha'}"></label>`;
+      }
+      const lista = opcoesLista(campo);
+      if (lista) {
+        return `<label class="text-xs font-medium text-gray-600">${rot}
+          <select name="${campo}" ${obrigatorio(campo) ? 'required' : ''} class="${base} bg-white">
+            <option value="">Selecione…</option>
+            ${lista.map(v => `<option value="${esc(v.trim())}">${esc(v)}</option>`).join('')}
+          </select></label>`;
+      }
+      if (CFG.camposNumericos.includes(campo)) {
+        return `<label class="text-xs font-medium text-gray-600">${rot}
+          <input name="${campo}" inputmode="decimal" placeholder="0,00" data-num class="${base} text-right tabular-nums"></label>`;
+      }
+      if (CFG.camposData.includes(campo)) {
+        return `<label class="text-xs font-medium text-gray-600">${rot}
+          <input name="${campo}" type="date" class="${base}"></label>`;
+      }
+      const largo = ['razaoSocial', 'produto', 'info', 'obs'].includes(campo) ? 'md:col-span-2' : '';
+      return `<label class="text-xs font-medium text-gray-600 ${largo}">${rot}
+        <input name="${campo}" ${obrigatorio(campo) ? 'required' : ''} class="${base}"></label>`;
+    };
+
+    // Campos que existem na planilha mas não estão em nenhuma seção vão para "Outras"
+    const usados = new Set(SECOES.flatMap(s => s[1]));
+    const extras = CFG.colunas.map(c => c.campo).filter(c => !usados.has(c));
+
+    $('frmCorpo').innerHTML = SECOES.map(([titulo, campos], i) => {
+      const lista = i === SECOES.length - 1 ? campos.concat(extras) : campos;
+      const html = lista.map(campoHtml).join('');
+      return html ? `
+        <fieldset>
+          <legend class="text-sm font-semibold text-gray-800 mb-3">${titulo}</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">${html}</div>
+        </fieldset>` : '';
+    }).join('');
+
+    $('frmCorpo').querySelectorAll('[data-num]').forEach(i => {
+      i.addEventListener('input', atualizarFormulas);
+      i.addEventListener('blur', () => { const n = numeroBR(i.value); if (n !== '') i.value = n.toLocaleString('pt-BR', { minimumFractionDigits: 2 }); });
+    });
+  }
+
+  /** Mostra o SAASTIZADO em tempo real (mesma fórmula da planilha). */
+  function atualizarFormulas() {
+    const f = $('frmVenda');
+    const saas = f.elements['saastizado'];
+    if (!saas) return;
+    const n = nome => f.elements[nome] ? (numeroBR(f.elements[nome].value) || 0) : 0;
+    const total = n('cdu') / CFG.divisorCdu + n('sms') + n('saas') + n('cloud') + n('servRecorrente');
+    saas.value = brl.format(total);
+  }
+
+  function lerFormulario() {
+    const f = $('frmVenda'), r = {};
+    [...f.elements].forEach(el => {
+      if (!el.name || el.hasAttribute('data-formula')) return;
+      r[el.name] = el.hasAttribute('data-num') ? numeroBR(el.value) : el.value.trim();
+    });
+    return r;
+  }
+
+  $('frmVenda').addEventListener('submit', e => {
+    e.preventDefault();
+    const outra = e.submitter && e.submitter.dataset.outra;
+    const r = lerFormulario();
+    const faltando = CFG.obrigatorios.filter(c => !String(r[c] ?? '').trim())
+      .map(c => c === 'mes' ? 'Mês' : (coluna(c) || {}).titulo || c);
+    const erro = $('frmErro');
+    if (faltando.length) {
+      erro.textContent = 'Preencha: ' + faltando.join(', ');
+      erro.classList.remove('hidden');
+      return;
+    }
+    erro.classList.add('hidden');
+    const botoes = $('frmVenda').querySelectorAll('button[type=submit]');
+    botoes.forEach(b => b.disabled = true);
+
+    google.script.run
+      .withSuccessHandler(res => {
+        botoes.forEach(b => b.disabled = false);
+        toast(`Venda salva na aba ${r.mes}.`);
+        if (outra) {
+          // mantém mês, equipe e responsável; limpa o resto
+          const manter = ['mes', 'esn', 'gsn', 'arquiteto', 'responsavel', 'origem', 'classif', 'segmento'];
+          const f = $('frmVenda');
+          [...f.elements].forEach(el => { if (el.name && !manter.includes(el.name) && !el.hasAttribute('data-formula')) el.value = ''; });
+          atualizarFormulas();
+          f.elements['razaoSocial'] && f.elements['razaoSocial'].focus();
+        } else fechar();
+        carregar(true);   // recarrega o dashboard
+      })
+      .withFailureHandler(err => {
+        botoes.forEach(b => b.disabled = false);
+        erro.textContent = err.message || err;
+        erro.classList.remove('hidden');
+      })
+      .salvarVendas([r]);
+  });
+
+  window.abrirNovaVenda = () => {
+    abrir('mdVenda');
+    carregarConfig(() => { montarFormulario(); $('frmErro').classList.add('hidden'); });
+  };
+
+  // ================= IMPORTAÇÃO =================
+  window.abrirImportacao = () => {
+    abrir('mdImport');
+    carregarConfig(() => {});
+  };
+
+  $('btnModelo').addEventListener('click', () => {
+    const b = $('btnModelo');
+    b.disabled = true; b.textContent = 'Gerando modelo…';
+    google.script.run
+      .withSuccessHandler(res => {
+        b.disabled = false; b.textContent = '⬇ Baixar modelo .xlsx';
+        const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const a = document.createElement('a');
+        a.href = url; a.download = res.nome; document.body.appendChild(a); a.click(); a.remove();
+      })
+      .withFailureHandler(e => { b.disabled = false; b.textContent = '⬇ Baixar modelo .xlsx'; toast('Erro ao gerar modelo: ' + (e.message || e), false); })
+      .gerarModeloImportacao();
+  });
+
+  /** Aceita JAN, Janeiro, jan/26, 1, 01… -> "JAN" */
+  function mesDe(v) {
+    if (v instanceof Date) return MESES_PT[v.getMonth()];
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= 1 && n <= 12) return MESES_PT[n - 1];
+    const s = normalizar(v).slice(0, 3);
+    return MESES_PT.includes(s) ? s : '';
+  }
+  const dataISO = v => {
+    if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+    const m = String(v ?? '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return String(v ?? '').trim();
+  };
+
+  $('arqImport').addEventListener('change', e => {
+    const arq = e.target.files[0];
+    if (!arq) return;
+    if (typeof XLSX === 'undefined') return toast('Não foi possível carregar o leitor de planilhas.', false);
+    carregarConfig(() => {
+      const leitor = new FileReader();
+      leitor.onload = ev => {
+        try {
+          const wb = XLSX.read(ev.target.result, { type: 'array', cellDates: true });
+          const nomeAba = wb.SheetNames.find(n => normalizar(n) === 'DADOS') || wb.SheetNames[0];
+          const linhas = XLSX.utils.sheet_to_json(wb.Sheets[nomeAba], { header: 1, raw: true, defval: '' });
+          processarImportacao(linhas);
+        } catch (err) { toast('Arquivo inválido: ' + err.message, false); }
+      };
+      leitor.readAsArrayBuffer(arq);
+    });
+  });
+
+  function processarImportacao(linhas) {
+    if (!linhas.length) return toast('A planilha está vazia.', false);
+
+    // Mapeia cabeçalho do arquivo -> campo (pelo nome, a ordem das colunas não importa)
+    const porTitulo = { MES: 'mes' };
+    CFG.colunas.forEach(c => porTitulo[normalizar(c.titulo)] = c.campo);
+    const formulas = new Set(CFG.colunas.filter(c => c.formula).map(c => c.campo));
+    const mapa = linhas[0].map(h => porTitulo[normalizar(h)] || null);
+    if (!mapa.includes('mes')) return toast('Coluna “MÊS” não encontrada. Use o modelo.', false);
+
+    const registros = [];
+    linhas.slice(1).forEach((l, i) => {
+      if (!l.some(c => String(c).trim() !== '')) return;   // linha vazia
+      const r = {}, avisos = [], erros = [];
+      mapa.forEach((campo, c) => {
+        if (!campo || formulas.has(campo)) return;
+        let v = l[c];
+        if (campo === 'mes') v = mesDe(v);
+        else if (CFG.camposNumericos.includes(campo)) v = numeroBR(v);
+        else if (CFG.camposData.includes(campo)) v = dataISO(v);
+        else v = String(v ?? '').trim();
+        r[campo] = v;
+
+        const lista = opcoesLista(campo);
+        if (lista && v && !lista.some(x => x.trim().toUpperCase() === String(v).toUpperCase())) {
+          avisos.push(`${(coluna(campo) || {}).titulo || campo} “${v}” não está na LISTA`);
+        }
+      });
+      if (!r.mes) erros.push('MÊS inválido ou vazio');
+      else if (!CFG.meses.includes(r.mes)) erros.push(`aba ${r.mes} não existe`);
+      if (!r.razaoSocial) erros.push('RAZÃO SOCIAL vazia');
+      registros.push({ linha: i + 2, r, avisos, erros });
+    });
+
+    importaveis = registros.filter(x => !x.erros.length).map(x => x.r);
+    const comErro = registros.filter(x => x.erros.length).length;
+    const comAviso = registros.filter(x => !x.erros.length && x.avisos.length).length;
+    const porMes = {};
+    importaveis.forEach(r => porMes[r.mes] = (porMes[r.mes] || 0) + 1);
+
+    $('impResumo').className = 'flex flex-wrap gap-3 text-sm';
+    $('impResumo').innerHTML = `
+      <span class="px-3 py-1.5 rounded-lg bg-green-50 text-green-800"><b>${importaveis.length}</b> prontas para inserir</span>
+      ${comAviso ? `<span class="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800"><b>${comAviso}</b> com aviso (serão inseridas)</span>` : ''}
+      ${comErro ? `<span class="px-3 py-1.5 rounded-lg bg-red-50 text-red-700"><b>${comErro}</b> com erro (serão ignoradas)</span>` : ''}
+      <span class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700">${Object.entries(porMes).map(([m, q]) => `${m}: ${q}`).join(' · ') || '—'}</span>`;
+
+    const div = (r, k) => r[k] ? r[k] : 0;
+    $('impPrevia').classList.remove('hidden');
+    $('impPrevia').innerHTML = `
+      <table class="min-w-full text-xs">
+        <thead class="bg-gray-50 text-left text-gray-500 uppercase tracking-wide sticky top-0">
+          <tr><th class="px-3 py-2">Linha</th><th class="px-3 py-2">Mês</th><th class="px-3 py-2">Razão social</th>
+              <th class="px-3 py-2">Status</th><th class="px-3 py-2">ESN</th><th class="px-3 py-2 text-right">SaaStizado</th>
+              <th class="px-3 py-2">Situação</th></tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          ${registros.map(x => {
+            const s = div(x.r, 'cdu') / CFG.divisorCdu + div(x.r, 'sms') + div(x.r, 'saas') + div(x.r, 'cloud') + div(x.r, 'servRecorrente');
+            const sit = x.erros.length ? `<span class="text-red-700">✕ ${esc(x.erros.join('; '))}</span>`
+                      : x.avisos.length ? `<span class="text-amber-700">⚠ ${esc(x.avisos.join('; '))}</span>`
+                      : '<span class="text-green-700">✓ OK</span>';
+            return `<tr class="${x.erros.length ? 'bg-red-50/40' : ''}">
+              <td class="px-3 py-1.5 text-gray-500">${x.linha}</td><td class="px-3 py-1.5">${esc(x.r.mes)}</td>
+              <td class="px-3 py-1.5 max-w-[16rem] truncate">${esc(x.r.razaoSocial)}</td><td class="px-3 py-1.5">${esc(x.r.status)}</td>
+              <td class="px-3 py-1.5">${esc(x.r.esn)}</td><td class="px-3 py-1.5 text-right tabular-nums">${brl.format(s)}</td>
+              <td class="px-3 py-1.5">${sit}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+
+    $('btnImportar').disabled = !importaveis.length;
+    $('btnImportar').textContent = `Inserir ${importaveis.length} linha${importaveis.length === 1 ? '' : 's'}`;
+  }
+
+  $('btnImportar').addEventListener('click', () => {
+    const b = $('btnImportar');
+    b.disabled = true; b.textContent = 'Inserindo…';
+    google.script.run
+      .withSuccessHandler(res => {
+        toast(`${res.inseridos} vendas inseridas (${Object.entries(res.porMes).map(([m, q]) => `${m}: ${q}`).join(', ')}).`);
+        importaveis = [];
+        $('arqImport').value = '';
+        $('impResumo').classList.add('hidden'); $('impPrevia').classList.add('hidden');
+        b.textContent = 'Inserir linhas';
+        fechar();
+        carregar(true);
+      })
+      .withFailureHandler(e => { b.disabled = false; b.textContent = 'Tentar novamente'; toast('Erro: ' + (e.message || e), false); })
+      .salvarVendas(importaveis);
+  });
+})();
+</script>

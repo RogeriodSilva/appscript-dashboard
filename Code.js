@@ -1,0 +1,314 @@
+/**
+ * Dashboard de Vendas — Apps Script
+ * ----------------------------------
+ * Lê as abas JAN..DEZ e a aba LISTA da planilha "Tabela de Vendas".
+ *
+ * Como o código encontra os dados (não depende de linha/coluna fixa):
+ *  - Cabeçalho: procura, nas 10 primeiras linhas, a linha que contém "RAZÃO SOCIAL".
+ *  - Colunas: identificadas pelo NOME do cabeçalho (ex.: FEV tem uma coluna a mais
+ *    no início e "CÓDIGO CLIENTE" no lugar de "COD CLIENTE" — tudo bem).
+ *  - Fim da tabela: a linha "Subtotais". Se alguém inserir linhas acima dela,
+ *    elas entram automaticamente.
+ *  - Linha vazia (só com a fórmula do SAASTIZADO) é ignorada.
+ *  - META e Recorrente: procura as células com o texto "META" e "Realizado"/"Recorrente" e
+ *    pega o primeiro número à direita.
+ *
+ * Instalação:
+ *  1. Extensões > Apps Script.
+ *  2. Cole este arquivo em Code.gs e crie um arquivo HTML chamado "Index".
+ *  3. Implantar > Nova implantação > App da Web.
+ *     Ou use o menu "📊 Dashboard" que aparece na planilha.
+ */
+
+const CONFIG = {
+  TITULO: 'Dashboard de Vendas',
+  ABAS_MESES: ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'],
+  ABA_LISTA: 'LISTA',
+  TEXTO_CABECALHO: 'RAZAOSOCIAL',  // usado para achar a linha de cabeçalho (sem acento/espaço)
+  TEXTO_FIM: 'SUBTOTAIS',          // linha que marca o fim da tabela de vendas
+  // RECORRENTE = SMS + SAAS + CLOUD + SERV. RECORRENTE (comparado com a META)
+  CAMPOS_RECORRENTE: ['sms', 'saas', 'cloud', 'servRecorrente'],
+  ABA_MODELO: 'JAN',               // aba usada como modelo de colunas no formulário/importação
+  DIVISOR_CDU: 21.82,              // SAASTIZADO = CDU / 21,82 + RECORRENTE
+  CACHE_SEGUNDOS: 60               // 0 desativa o cache
+};
+
+/**
+ * Cabeçalho da planilha (sem acento, sem espaço/pontuação, maiúsculo) -> nome do campo.
+ * Para adicionar uma variação de nome, basta incluir mais uma linha aqui.
+ */
+const MAPA_COLUNAS = {
+  OBS: 'obs', ANOTACOES: 'obs',
+  CLASSIF: 'classif', CLASSIFICACAO: 'classif',
+  CHAMADONEWNAMES: 'chamado',
+  STATUSPROPOSTA: 'status',
+  PROPOSTA: 'proposta',
+  OPORTUNIDADE: 'oportunidade',
+  OPTOTVSCRM: 'opCrm',
+  CODCLIENTE: 'codCliente', CODIGOCLIENTE: 'codCliente',
+  RAZAOSOCIAL: 'razaoSocial',
+  ESN: 'esn', GSN: 'gsn', ARQUITETO: 'arquiteto', SEGMENTO: 'segmento',
+  DESCDOPRODUTO: 'produto',
+  CDU: 'cdu', SMS: 'sms', SAAS: 'saas', CLOUD: 'cloud',
+  SERVRECORRENTE: 'servRecorrente',
+  SAASTIZADO: 'saastizado',
+  SERVICO: 'servico',
+  CARCUPDESC: 'carCupDesc',
+  ORIGEM: 'origem',
+  RESPONSAVELUPLOAD: 'responsavel',
+  DATACHEGADA: 'dataChegada',
+  DATAUPLOAD: 'dataUpload',
+  INFORMACOESIMPORTANTES: 'info'
+};
+const CAMPOS_NUMERICOS = ['cdu', 'sms', 'saas', 'cloud', 'servRecorrente', 'saastizado', 'servico'];
+const CAMPOS_DATA = ['dataChegada', 'dataUpload'];
+
+/** Campo do formulário -> lista da aba LISTA (cabeçalho normalizado) usada no select. */
+const LISTAS_POR_CAMPO = {
+  classif: 'CLASSIFICACAO', status: 'STATUSPROPOSTAS', esn: 'ESNS', gsn: 'GSNS',
+  arquiteto: 'ARQUITETOS', segmento: 'SEGMENTOS', carCupDesc: 'CARENCIADESCONTO',
+  origem: 'ORIGEM', responsavel: 'RESPONSAVELPELOUPLOAD'
+};
+
+// ------------------------------------------------------------------ Web App / menu
+
+function doGet() {
+  return criarHtml_()
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('📊 Dashboard')
+    .addItem('Abrir dashboard', 'abrirDashboard')
+    .addItem('Limpar cache', 'limparCache')
+    .addSeparator()
+    .addItem('Gerar dados de exemplo', 'gerarDadosExemplo')
+    .addItem('Apagar dados de exemplo', 'limparDadosExemplo')
+    .addToUi();
+}
+
+function abrirDashboard() {
+  SpreadsheetApp.getUi().showModelessDialog(criarHtml_().setWidth(1300).setHeight(850), CONFIG.TITULO);
+}
+
+function criarHtml_() {
+  const t = HtmlService.createTemplateFromFile('Index');
+  t.titulo = CONFIG.TITULO;
+  return t.evaluate().setTitle(CONFIG.TITULO);
+}
+
+/** Permite <?!= include('Formulario') ?> dentro do Index.html. */
+function include(nome) {
+  return HtmlService.createHtmlOutputFromFile(nome).getContent();
+}
+
+function limparCache() {
+  CacheService.getScriptCache().remove('dashboard_vendas');
+}
+
+// ------------------------------------------------------------------ Dados
+
+/** Chamado pelo front-end. forcar = true ignora o cache. */
+function getDashboardData(forcar) {
+  const cache = CacheService.getScriptCache();
+  if (CONFIG.CACHE_SEGUNDOS > 0 && !forcar) {
+    const c = cache.get('dashboard_vendas');
+    if (c) return JSON.parse(c);
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const meses = CONFIG.ABAS_MESES.map((aba, i) => {
+    const sh = ss.getSheetByName(aba);
+    return sh ? lerMes_(sh, aba, i) : { aba: aba, ordem: i, existe: false, meta: 0, recorrentePlanilha: 0, vendas: [] };
+  });
+
+  const resultado = {
+    titulo: CONFIG.TITULO,
+    camposRecorrente: CONFIG.CAMPOS_RECORRENTE,
+    meses: meses,
+    listas: lerListas_(ss),
+    atualizadoEm: new Date().toISOString()
+  };
+
+  if (CONFIG.CACHE_SEGUNDOS > 0) {
+    const json = JSON.stringify(resultado);
+    if (json.length < 95000) cache.put('dashboard_vendas', json, CONFIG.CACHE_SEGUNDOS);
+  }
+  return resultado;
+}
+
+function lerMes_(sheet, aba, ordem) {
+  const values = sheet.getDataRange().getValues();
+
+  // 1) Linha de cabeçalho
+  let hRow = -1;
+  for (let r = 0; r < Math.min(10, values.length); r++) {
+    if (values[r].some(c => normalizar_(c) === CONFIG.TEXTO_CABECALHO)) { hRow = r; break; }
+  }
+  if (hRow < 0) return { aba: aba, ordem: ordem, existe: true, erro: 'Cabeçalho não encontrado', meta: 0, recorrentePlanilha: 0, vendas: [] };
+
+  // 2) Mapa coluna -> campo (pelo nome do cabeçalho)
+  const colunas = {};
+  values[hRow].forEach((h, c) => {
+    const n = normalizar_(h);
+    let campo = MAPA_COLUNAS[n];
+    if (!campo && n.indexOf('INICIOCAR') === 0) campo = 'carencia'; // "INÍCIO CARÊNCIA/TÉRMINO"
+    if (campo && colunas[campo] === undefined) colunas[campo] = c;
+  });
+
+  // 3) Linhas de venda até "Subtotais"
+  const vendas = [];
+  let fim = values.length;
+  for (let r = hRow + 1; r < values.length; r++) {
+    const row = values[r];
+    if (row.some(c => normalizar_(c) === CONFIG.TEXTO_FIM)) { fim = r; break; }
+
+    const v = { mes: aba, linha: r + 1 };
+    Object.keys(colunas).forEach(campo => {
+      const cell = row[colunas[campo]];
+      if (CAMPOS_NUMERICOS.indexOf(campo) >= 0) v[campo] = numero_(cell);
+      else if (cell instanceof Date) v[campo] = Utilities.formatDate(cell, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      else v[campo] = String(cell === null ? '' : cell).trim();
+    });
+
+    // Só conta como venda se tiver identificação
+    if (v.razaoSocial || v.proposta || v.codCliente || v.oportunidade) vendas.push(v);
+  }
+
+  // 4) META / Recorrente do bloco abaixo da tabela (aceita o rótulo "Realizado" ou "Recorrente")
+  const meta = valorAoLado_(values, fim, 'META');
+  const recorrente = valorAoLado_(values, fim, 'RECORRENTE') || valorAoLado_(values, fim, 'REALIZADO');
+
+  return { aba: aba, ordem: ordem, existe: true, meta: meta, recorrentePlanilha: recorrente, vendas: vendas };
+}
+
+/** Procura uma célula com o rótulo (a partir da linha inicio) e retorna o 1º número à direita. */
+function valorAoLado_(values, inicio, rotulo) {
+  for (let r = Math.max(0, inicio); r < values.length; r++) {
+    for (let c = 0; c < values[r].length; c++) {
+      if (normalizar_(values[r][c]) === rotulo) {
+        for (let k = c + 1; k < values[r].length; k++) {
+          if (values[r][k] !== '' && values[r][k] !== null) return numero_(values[r][k]);
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+/** Aba LISTA: cada coluna é uma lista (cabeçalho na linha 1). */
+function lerListas_(ss) {
+  const sh = ss.getSheetByName(CONFIG.ABA_LISTA);
+  if (!sh) return {};
+  const values = sh.getDataRange().getValues();
+  const listas = {};
+  values[0].forEach((h, c) => {
+    const nome = String(h).trim();
+    if (!nome) return;
+    const itens = [];
+    for (let r = 1; r < values.length; r++) {
+      const v = String(values[r][c]).trim();
+      if (v && itens.indexOf(v) < 0) itens.push(v);
+    }
+    listas[normalizar_(nome)] = { nome: nome, itens: itens };
+  });
+  return listas;
+}
+
+// ------------------------------------------------------------------ Utilitários
+
+function normalizar_(v) {
+  return String(v === null || v === undefined ? '' : v)
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/** Aceita número ou texto no formato brasileiro ("R$ 1.500,00"). */
+function numero_(v) {
+  if (typeof v === 'number') return v;
+  if (v === null || v === undefined || v === '') return 0;
+  const s = String(v).replace(/[^\d,.\-]/g, '').replace(/\./g, '').replace(',', '.');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+// ------------------------------------------------------------------ Escrita na planilha (usado por Cadastro.gs e Exemplo.gs)
+
+/** Acha cabeçalho, colunas, linha "Subtotais", linhas vazias e linhas de exemplo. */
+function localizarTabela_(sh) {
+  const values = sh.getDataRange().getValues();
+  let h = -1;
+  for (let r = 0; r < Math.min(10, values.length); r++) {
+    if (values[r].some(c => normalizar_(c) === CONFIG.TEXTO_CABECALHO)) { h = r; break; }
+  }
+  if (h < 0) return null;
+
+  const col = {};
+  values[h].forEach((t, c) => {
+    const n = normalizar_(t);
+    let campo = MAPA_COLUNAS[n];
+    if (!campo && n.indexOf('INICIOCAR') === 0) campo = 'carencia';
+    if (campo && col[campo] === undefined) col[campo] = c;
+  });
+
+  const chaves = ['razaoSocial', 'proposta', 'codCliente', 'oportunidade'].filter(k => col[k] !== undefined);
+  const linhasVazias = [], linhasExemplo = [];
+  let linhaFim = values.length + 1;
+  for (let r = h + 1; r < values.length; r++) {
+    if (values[r].some(c => normalizar_(c) === CONFIG.TEXTO_FIM)) { linhaFim = r + 1; break; }
+    const vazia = chaves.every(k => values[r][col[k]] === '' || values[r][col[k]] === null);
+    if (vazia) linhasVazias.push(r + 1);
+    if (col.info !== undefined && String(values[r][col.info]).trim() === '[EXEMPLO]') linhasExemplo.push(r + 1);
+  }
+  return { col: col, cabecalho: values[h], linhaCabecalho: h + 1, linhaFim: linhaFim,
+           linhasVazias: linhasVazias, linhasExemplo: linhasExemplo };
+}
+
+/**
+ * Devolve `qtd` linhas vazias da tabela (antes de "Subtotais").
+ * Se faltar, insere linhas novas copiando formatação, dropdowns e fórmulas da linha de cima.
+ */
+function garantirLinhas_(sh, info, qtd) {
+  const vazias = info.linhasVazias.slice();
+  if (vazias.length < qtd) {
+    const faltam = qtd - vazias.length;
+    const antes = info.linhaFim;                       // linha "Subtotais"
+    const largura = sh.getLastColumn();
+    sh.insertRowsBefore(antes, faltam);
+    const modelo = sh.getRange(antes - 1, 1, 1, largura);
+    const destino = sh.getRange(antes, 1, faltam, largura);
+    modelo.copyTo(destino, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    modelo.copyTo(destino, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+    // Copia as fórmulas da linha modelo (ex.: SAASTIZADO)
+    const formulas = modelo.getFormulasR1C1()[0];
+    formulas.forEach((f, c) => {
+      if (f) sh.getRange(antes, c + 1, faltam, 1).setFormulaR1C1(f);
+    });
+    for (let i = 0; i < faltam; i++) vazias.push(antes + i);
+    info.linhaFim += faltam;
+  }
+  return vazias.slice(0, qtd);
+}
+
+/**
+ * Escreve {indiceColuna: valor} em uma linha, agrupando colunas vizinhas em uma
+ * única chamada setValues e nunca sobrescrevendo células que têm fórmula.
+ */
+function escreverBlocos_(sh, linha, porColuna, formulasLinha) {
+  const largura = sh.getLastColumn();
+  const formulas = formulasLinha || sh.getRange(linha, 1, 1, largura).getFormulas()[0];
+  const cols = Object.keys(porColuna).map(Number)
+    .filter(c => c < largura && !formulas[c])
+    .sort((a, b) => a - b);
+
+  let i = 0;
+  while (i < cols.length) {
+    let j = i;
+    while (j + 1 < cols.length && cols[j + 1] === cols[j] + 1) j++;
+    const bloco = cols.slice(i, j + 1).map(c => porColuna[c]);
+    sh.getRange(linha, cols[i] + 1, 1, bloco.length).setValues([bloco]);
+    i = j + 1;
+  }
+}
