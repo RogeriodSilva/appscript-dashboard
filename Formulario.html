@@ -190,8 +190,14 @@
   /** Depois que os campos do formulário de venda carregam, leva o foco ao 1º campo editável. */
   function focarPrimeiroCampo() {
     if (modalAberto !== 'mdVenda') return;
-    const el = $('frmCorpo').querySelector('input:not([readonly]):not([disabled]), select:not([disabled])');
-    if (el) el.focus();
+    // 1º campo visível e editável. Espera um instante: os selects recém-criados ainda vão virar
+    // botão com busca (Comum.html), e focar o select antes disso perderia o foco.
+    setTimeout(() => {
+      if (modalAberto !== 'mdVenda') return;
+      const el = [...$('frmCorpo').querySelectorAll('input, select, button[aria-haspopup="listbox"]')]
+        .find(x => !x.disabled && !x.readOnly && x.getClientRects().length);
+      if (el) el.focus();
+    }, 0);
   }
 
   document.querySelectorAll('[data-fechar]').forEach(b => b.addEventListener('click', fechar));
