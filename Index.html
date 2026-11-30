@@ -46,7 +46,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
   <!-- Ícones: Material Symbols. Para usar um ícone novo, inclua o nome em icon_names (ordem alfabética).
        Lista: https://fonts.google.com/icons -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check_circle,close,cloud,dark_mode,delete,description,download,error,key,light_mode,refresh,settings,trending_up,upload_file,view_column,warning&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check,check_circle,close,cloud,dark_mode,delete,description,download,error,expand_more,key,light_mode,refresh,search,settings,trending_up,upload_file,view_column,warning&display=block">
   <style>
     /* ---------- Paleta (r g b). Tema claro ---------- */
     :root {
@@ -176,6 +176,23 @@
       <div class="relative h-72"><canvas id="chMeses"></canvas></div>
     </section>
 
+    <!-- Acumulado do ano + propostas aguardando análise -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-surface border border-gray-200 rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-base font-bold text-gray-900">Acumulado do ano</h2>
+          <div class="flex flex-wrap items-center gap-4 text-xs text-gray-600" aria-hidden="true">
+            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px]" style="border-color:rgb(var(--accent))"></span>Realizado</span>
+            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px] border-dashed" style="border-color:rgb(var(--accent))"></span>Projeção</span>
+            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px] border-dotted" style="border-color:rgb(var(--gray-400))"></span>Meta</span>
+          </div>
+        </div>
+        <p id="projecao" class="mt-1 mb-4 text-sm text-gray-600"></p>
+        <div class="relative flex-1 min-h-[16rem]"><canvas id="chAcumulado" role="img" aria-label="Recorrente acumulado no ano comparado com a meta acumulada"></canvas></div>
+      </div>
+      <div id="parados" class="bg-surface border border-gray-200 rounded-2xl p-5 flex flex-col"></div>
+    </section>
+
      <!-- Contratos por status -->
     <section>
       <div class="flex items-baseline justify-between mb-2">
@@ -216,10 +233,29 @@
         <p class="text-xs text-gray-500 mb-4">Soma por tipo (R$)</p>
         <div class="relative h-72"><canvas id="chTipos"></canvas></div>
       </div>
+      <!-- Conversão -->
+      <div class="lg:col-span-2 bg-surface border border-gray-200 rounded-2xl p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-gray-900">Conversão das propostas</h2>
+            <p id="convResumo" class="mt-1 text-sm text-gray-600"></p>
+          </div>
+          <div id="convPor" role="group" aria-label="Agrupar conversão por" class="inline-flex rounded-lg border border-gray-300 p-0.5 text-sm font-medium">
+            <button type="button" data-por="esn" class="px-3 py-1.5 rounded-md">Por ESN</button>
+            <button type="button" data-por="segmento" class="px-3 py-1.5 rounded-md">Por segmento</button>
+          </div>
+        </div>
+        <div class="mt-3 mb-4 flex flex-wrap items-center gap-4 text-xs text-gray-600" aria-hidden="true">
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--ok))"></span>Contrato gerado</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--meta))"></span>Em andamento</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--perigo))"></span>Reprovada</span>
+        </div>
+        <div class="relative h-80"><canvas id="chConversao" role="img" aria-label="Porcentagem de propostas com contrato gerado, em andamento e reprovadas"></canvas></div>
+      </div>
     </section>
 
     <!-- Tabela -->
-    <section class="bg-surface border border-gray-200 rounded-2xl">
+    <section id="secTabela" class="bg-surface border border-gray-200 rounded-2xl scroll-mt-28">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-gray-200">
         <div>
           <h2 class="text-base font-bold text-gray-900">Propostas <span id="qtdTabela" class="font-normal text-gray-500"></span></h2>
@@ -454,6 +490,9 @@
     renderReceitas(vendas);
     renderStatus(filtradas({ semStatus: true }));
     renderMeses(anoTodo);
+    renderAcumulado(anoTodo);
+    renderParados(filtradas({ semMes: true, semStatus: true }));   // a espera não depende do mês filtrado
+    renderConversao(filtradas({ semStatus: true }));
     barras('chEsn', agrupar(vendas, 'esn', v => v.saastizado), true);
     barras('chSegmento', agrupar(vendas, 'segmento', v => v.saastizado), true);
     barras('chGsn', agrupar(vendas, 'gsn', v => v.saastizado), true);
@@ -496,8 +535,9 @@
     $('kpis').innerHTML = hero +
       tile('trending_up', 'SaaStizado', brl.format(soma(vendas, v => v.saastizado || 0)),
         `<p class="mt-2 text-xs text-gray-500">CDU ÷ 21,82 + Recorrente</p>`) +
-      tile('description', 'Propostas', int.format(qtdPropostas(vendas)),
-        `<p class="mt-2 text-xs text-gray-500">${int.format(clientes)} clientes distintos · ${int.format(vendas.length)} linhas</p>`);
+      // Número principal = clientes (sem repetir); o total de propostas fica na observação
+      tile('description', 'Propostas por cliente', int.format(clientes),
+        `<p class="mt-2 text-xs text-gray-500">${int.format(qtdPropostas(vendas))} propostas no total · ${int.format(vendas.length)} linhas</p>`);
   }
 
   // ---------- Linhas de receita (CDU, SaaS, SMS) ----------
@@ -536,6 +576,167 @@
       S.grupoStatus = S.grupoStatus === b.dataset.g ? '' : b.dataset.g;
       S.pag = 1; render();
     }));
+  }
+
+  // ---------- Propostas aguardando análise (há quanto tempo) ----------
+  // Conta por proposta (não por linha), a partir da DATA CHEGADA mais antiga das linhas dela.
+  const FAIXAS_ESPERA = [
+    { de: 0,  ate: 7,        t: 'Até 7 dias' },
+    { de: 8,  ate: 15,       t: '8 a 15 dias' },
+    { de: 16, ate: 30,       t: '16 a 30 dias', alerta: 'text-amber-700' },
+    { de: 31, ate: Infinity, t: 'Mais de 30',   alerta: 'text-red-700' }
+  ];
+  const dataLocal = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+
+  function renderParados(base) {
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    const porProposta = new Map();
+    base.filter(v => grupoDaLinha(v) === 'aguardando').forEach(v => {
+      const k = chaveProposta(v), d = dataLocal(v.dataChegada);
+      const p = porProposta.get(k) || { v, chegada: null };
+      if (d && (!p.chegada || d < p.chegada)) { p.chegada = d; p.v = v; }
+      porProposta.set(k, p);
+    });
+    const todas = [...porProposta.values()].map(p => ({ ...p, dias: p.chegada ? Math.max(0, Math.round((hoje - p.chegada) / 864e5)) : null }));
+    const comData = todas.filter(p => p.dias !== null).sort((a, b) => b.dias - a.dias);
+    const semData = todas.length - comData.length;
+    S.parados = comData.slice(0, 5);
+
+    const faixas = FAIXAS_ESPERA.map(f => `
+      <div class="rounded-xl bg-gray-50 px-2 py-2.5 text-center">
+        <p class="text-xl font-extrabold tabular-nums ${f.alerta || ''}">${int.format(comData.filter(p => p.dias >= f.de && p.dias <= f.ate).length)}</p>
+        <p class="mt-0.5 text-[11px] leading-tight text-gray-500">${f.t}</p>
+      </div>`).join('');
+
+    const antigas = S.parados.map((p, i) => `
+      <li>
+        <button type="button" data-parado="${i}" title="Abrir para editar"
+          class="w-full flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-left hover:bg-gray-50">
+          <span class="min-w-0">
+            <span class="block text-sm font-semibold truncate">${esc(p.v.razaoSocial || p.v.proposta || '—')}</span>
+            <span class="block text-xs text-gray-500 truncate">${esc([p.v.proposta, p.v.esn, p.v.responsavel].filter(Boolean).join(' · '))}</span>
+          </span>
+          <span class="shrink-0 text-sm font-bold tabular-nums ${p.dias > 30 ? 'text-red-700' : p.dias > 15 ? 'text-amber-700' : 'text-gray-600'}">${p.dias} dias</span>
+        </button>
+      </li>`).join('');
+
+    $('parados').innerHTML = `
+      <div class="flex items-baseline justify-between gap-2">
+        <h2 class="text-base font-bold text-gray-900">Aguardando análise</h2>
+        <span class="text-sm font-semibold text-gray-600 tabular-nums">${int.format(todas.length)} propostas</span>
+      </div>
+      <p class="mt-1 text-sm text-gray-600">Há quanto tempo chegaram</p>
+      ${todas.length ? `
+        <div class="mt-3 grid grid-cols-4 gap-2">${faixas}</div>
+        ${semData ? `<p class="mt-2 text-xs text-gray-500">${int.format(semData)} sem data de chegada</p>` : ''}
+        ${antigas ? `<h3 class="mt-4 mb-1 text-sm font-semibold text-gray-700">Esperando há mais tempo</h3><ul class="-mx-2">${antigas}</ul>` : ''}
+        <button type="button" id="btnVerParados" class="mt-auto pt-3 self-start text-sm font-semibold text-blue-700 hover:underline">Ver todas na tabela</button>`
+      : `<p class="mt-6 text-sm text-gray-500">Nenhuma proposta aguardando análise com os filtros atuais.</p>`}`;
+
+    $('parados').querySelectorAll('[data-parado]').forEach(b =>
+      b.addEventListener('click', () => abrirEdicao(S.parados[Number(b.dataset.parado)].v)));
+    const ver = $('btnVerParados');
+    if (ver) ver.addEventListener('click', () => {
+      S.grupoStatus = 'aguardando'; S.sortK = 'dataChegada'; S.sortDir = 1; S.pag = 1;   // mais antigas primeiro
+      render();
+      $('secTabela').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+  }
+
+  // ---------- Acumulado do ano + projeção ----------
+  // Projeção = média mensal até o mês atual × meses do ano (considera que a planilha é do ano corrente).
+  function renderAcumulado(anoTodo) {
+    const meses = S.dados.meses.filter(m => m.existe);
+    if (!meses.length) return;
+    const acumular = arr => arr.reduce((a, x, i) => { a.push((i ? a[i - 1] : 0) + x); return a; }, []);
+    const real = acumular(meses.map(m => soma(anoTodo.filter(v => v.mes === m.aba), recorrente)));
+    const metaAc = acumular(meses.map(m => m.meta || 0));
+
+    const idxHoje = meses.findIndex(m => m.aba === MESES[new Date().getMonth()]);
+    const ate = idxHoje >= 0 ? idxHoje : meses.length - 1;        // último mês já começado
+    const media = real[ate] / (ate + 1);
+    const projFinal = real[ate] + media * (meses.length - 1 - ate);
+    const metaAno = metaAc[metaAc.length - 1] || 0;
+
+    $('projecao').innerHTML =
+      `No ritmo atual (média de ${esc(brl.format(media))} por mês), o ano fecha em cerca de ` +
+      `<b class="text-gray-900">${esc(brl.format(projFinal))}</b>` +
+      (metaAno ? `, ou <b class="text-gray-900">${pct.format(projFinal / metaAno)}</b> da meta anual de ${esc(brl.format(metaAno))}.` : '.') +
+      (temFiltroAlemDoMes() ? ' Com filtros ativos, a meta continua sendo a do time todo.' : '');
+
+    const o = opcoesBase(false, true);
+    o.plugins.tooltip.filter = it => it.parsed.y !== null && !(it.datasetIndex === 1 && it.dataIndex === ate);
+    o.interaction = { mode: 'index', intersect: false };
+    desenhar('chAcumulado', {
+      type: 'line',
+      data: {
+        labels: meses.map(m => m.aba),
+        datasets: [
+          { label: 'Realizado', data: real.map((v, i) => i <= ate ? v : null),
+            borderColor: cor('accent'), backgroundColor: cor('accent', 0.12), fill: 'origin', tension: 0.3,
+            borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: cor('accent') },
+          { label: 'Projeção', data: real.map((v, i) => i < ate ? null : real[ate] + media * (i - ate)),
+            borderColor: cor('accent'), borderDash: [6, 5], borderWidth: 2, pointRadius: 0, fill: false },
+          { label: 'Meta', data: metaAc,
+            borderColor: cor('gray-400'), borderDash: [2, 4], borderWidth: 2, pointRadius: 0, fill: false }
+        ]
+      },
+      options: o
+    });
+  }
+
+  // ---------- Conversão por ESN / segmento ----------
+  // Cada proposta conta uma vez, com o status dela (ver STATUS_PROPOSTA).
+  S.convPor = 'esn';
+  function renderConversao(base) {
+    const porProposta = new Map();
+    base.forEach(v => {
+      const k = chaveProposta(v);
+      if (!porProposta.has(k)) porProposta.set(k, { quem: String(v[S.convPor] || '').trim() || '(sem preenchimento)', g: grupoDaLinha(v) });
+    });
+    const grupos = new Map(), geral = { contrato: 0, andamento: 0, reprovado: 0 };
+    porProposta.forEach(({ quem, g }) => {
+      const tipo = g === 'contrato' ? 'contrato' : g === 'reprovado' ? 'reprovado' : 'andamento';
+      const t = grupos.get(quem) || { contrato: 0, andamento: 0, reprovado: 0 };
+      t[tipo]++; geral[tipo]++;
+      grupos.set(quem, t);
+    });
+    const total = t => t.contrato + t.andamento + t.reprovado;
+    let linhas = [...grupos.entries()].sort((a, b) => total(b[1]) - total(a[1]));
+    if (linhas.length > 10) {
+      const outros = { contrato: 0, andamento: 0, reprovado: 0 };
+      linhas.slice(9).forEach(([, t]) => { outros.contrato += t.contrato; outros.andamento += t.andamento; outros.reprovado += t.reprovado; });
+      linhas = linhas.slice(0, 9).concat([['Outros', outros]]);
+    }
+
+    const n = total(geral), decididas = geral.contrato + geral.reprovado;
+    $('convResumo').innerHTML = n
+      ? `<b class="text-gray-900">${pct.format(geral.contrato / n)}</b> das ${int.format(n)} propostas viraram contrato e ` +
+        `<b class="text-gray-900">${pct.format(geral.reprovado / n)}</b> foram reprovadas.` +
+        (decididas ? ` Entre as já decididas, ${pct.format(geral.contrato / decididas)} foram aprovadas.` : '')
+      : 'Nenhuma proposta com os filtros atuais.';
+    $('convPor').querySelectorAll('button').forEach(b => {
+      const ativo = b.dataset.por === S.convPor;
+      b.setAttribute('aria-pressed', ativo);
+      b.className = `px-3 py-1.5 rounded-md ${ativo ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`;
+    });
+
+    const serie = (rotulo, chave, c) => ({
+      label: rotulo, backgroundColor: cor(c), borderRadius: 4, borderSkipped: false, maxBarThickness: 22,
+      data: linhas.map(([, t]) => total(t) ? t[chave] / total(t) * 100 : 0),
+      qtd: linhas.map(([, t]) => t[chave])
+    });
+    const o = opcoesBase(true, false);
+    o.scales.x.stacked = o.scales.y.stacked = true;
+    o.scales.x.max = 100;
+    o.scales.x.ticks.callback = v => v + '%';
+    o.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${c.parsed.x.toFixed(0)}% (${int.format(c.dataset.qtd[c.dataIndex])} propostas)`;
+    desenhar('chConversao', {
+      type: 'bar',
+      data: { labels: linhas.map(([q]) => q),
+              datasets: [serie('Contrato gerado', 'contrato', 'ok'), serie('Em andamento', 'andamento', 'meta'), serie('Reprovada', 'reprovado', 'perigo')] },
+      options: o
+    });
   }
 
   function agrupar(vendas, campo, fn) {
@@ -775,6 +976,12 @@
     renderTabela(filtradas());
   });
   $('btnExcel').addEventListener('click', exportarExcel);
+  $('convPor').addEventListener('click', e => {
+    const b = e.target.closest('button[data-por]');
+    if (!b || b.dataset.por === S.convPor) return;
+    S.convPor = b.dataset.por;
+    renderConversao(filtradas({ semStatus: true }));
+  });
 
   // ================= Tema claro / escuro =================
   // O tema inicial é aplicado no <head>. Aqui: botão de alternar + acompanhar o sistema

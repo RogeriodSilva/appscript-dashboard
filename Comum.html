@@ -16,4 +16,184 @@
   const NOMES_MES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
                            'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const NOMES_MES = Object.fromEntries(MESES.map((m, i) => [m, NOMES_MES_LONGO[i].slice(0, 3)]));   // { JAN: 'Jan', ... }
+
+  /* =====================================================================
+     Select com busca
+     ---------------------------------------------------------------------
+     Todo <select> da página (inclusive os criados depois, por JS) vira automaticamente
+     um botão + lista com campo de busca. O <select> original continua no lugar, escondido,
+     e continua sendo a fonte da verdade: o resto do código segue lendo/gravando sel.value
+     e ouvindo o evento 'change' como antes.
+     Para manter um select nativo, use <select data-busca="off">.
+     ===================================================================== */
+  (() => {
+    const valorNativo = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    // Classes de posição/tamanho ficam no invólucro; as visuais (borda, padding, fundo) vão para o botão
+    const LAYOUT = /^(w-|min-w-|max-w-|flex-|grow|shrink|basis-|m[trblxy]?-|col-span|self-|order-)/;
+    let aberto = null;   // instância com a lista aberta
+    let seq = 0;
+
+    function melhorar(sel) {
+      if (sel.dataset.busca || sel.multiple || sel.size > 1) return;
+      sel.dataset.busca = 'on';
+      const id = 'sb' + (++seq);
+      const classes = sel.className.split(/\s+/).filter(Boolean);
+      const ehLayout = c => LAYOUT.test(c.replace(/^[\w-]+:/, ''));
+
+      const wrap = document.createElement('div');
+      wrap.className = 'relative ' + classes.filter(ehLayout).join(' ');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = classes.filter(c => !ehLayout(c)).join(' ') +
+        ' w-full flex items-center justify-between gap-2 text-left bg-surface disabled:cursor-not-allowed';
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+      if (sel.getAttribute('aria-label')) btn.setAttribute('aria-label', sel.getAttribute('aria-label'));
+      if (sel.title) btn.title = sel.title;
+      btn.innerHTML = `<span id="${id}-valor" class="truncate"></span>` +
+        '<span class="material-symbols-outlined sm text-gray-500 shrink-0" aria-hidden="true">expand_more</span>';
+      btn.setAttribute('aria-describedby', id + '-valor');   // o leitor de tela lê o rótulo e o valor
+      const rotuloEl = btn.firstElementChild;
+
+      const pop = document.createElement('div');
+      pop.hidden = true;
+      pop.className = 'fixed z-[70] rounded-xl border border-gray-200 bg-surface p-1.5 shadow-xl';
+      pop.innerHTML = `
+        <div class="relative mb-1.5">
+          <span class="material-symbols-outlined sm absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true">search</span>
+          <input type="text" placeholder="Buscar…" autocomplete="off" aria-label="Buscar opção"
+            role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${id}-lista"
+            class="w-full rounded-lg border border-gray-200 bg-gray-50 py-1.5 pl-8 pr-2 text-sm">
+        </div>
+        <ul id="${id}-lista" role="listbox" class="max-h-64 overflow-y-auto"></ul>`;
+      const busca = pop.querySelector('input'), ul = pop.querySelector('ul');
+
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.append(btn, sel, pop);          // botão antes do select: o <label> passa a apontar para ele
+      sel.hidden = true;
+      sel.tabIndex = -1;
+
+      let visiveis = [], ativo = -1;
+
+      function atualizarRotulo() {
+        const o = sel.options[sel.selectedIndex];
+        rotuloEl.textContent = o ? o.text : '';
+        btn.disabled = sel.disabled;
+      }
+
+      function listar() {
+        const q = normalizar(busca.value);
+        visiveis = [...sel.options].filter(o => !o.disabled && (!q || normalizar(o.text).includes(q)));
+        ul.innerHTML = visiveis.length
+          ? visiveis.map((o, i) => `
+              <li id="${id}-o${i}" role="option" data-i="${i}" aria-selected="${o.selected}"
+                class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm">
+                <span class="truncate">${esc(o.text) || '&nbsp;'}</span>
+                ${o.selected ? '<span class="material-symbols-outlined sm text-blue-600" aria-hidden="true">check</span>' : ''}
+              </li>`).join('')
+          : '<li class="px-2.5 py-2 text-sm text-gray-500">Nada encontrado</li>';
+        ativo = q ? 0 : Math.max(0, visiveis.findIndex(o => o.selected));
+        marcar();
+      }
+
+      function marcar() {
+        ul.querySelectorAll('[role="option"]').forEach((li, i) => {
+          li.classList.toggle('bg-blue-50', i === ativo);
+          li.classList.toggle('text-blue-700', i === ativo);
+        });
+        const li = $(`${id}-o${ativo}`);
+        if (li) { busca.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
+        else busca.removeAttribute('aria-activedescendant');
+      }
+
+      function posicionar() {
+        const r = btn.getBoundingClientRect();
+        pop.style.minWidth = r.width + 'px';
+        pop.style.maxWidth = Math.max(r.width, 320) + 'px';
+        pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
+        const abaixo = innerHeight - r.bottom;
+        if (abaixo < 320 && r.top > abaixo) { pop.style.top = ''; pop.style.bottom = (innerHeight - r.top + 4) + 'px'; }
+        else { pop.style.bottom = ''; pop.style.top = (r.bottom + 4) + 'px'; }
+      }
+
+      function abrir() {
+        if (sel.disabled) return;
+        if (aberto && aberto !== api) aberto.fechar(false);
+        aberto = api;
+        busca.value = '';
+        pop.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        listar();
+        posicionar();
+        busca.focus();
+      }
+
+      function fechar(focarBotao = true) {
+        if (pop.hidden) return;
+        pop.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        if (aberto === api) aberto = null;
+        if (focarBotao) btn.focus();
+      }
+
+      function escolher(o) {
+        if (o && !o.selected) {
+          sel.selectedIndex = o.index;
+          atualizarRotulo();
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        fechar();
+      }
+
+      const api = { wrap, pop, fechar };
+
+      btn.addEventListener('click', () => (pop.hidden ? abrir() : fechar()));
+      btn.addEventListener('keydown', e => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); abrir(); }
+      });
+      busca.addEventListener('input', listar);
+      busca.addEventListener('keydown', e => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); ativo = Math.min(visiveis.length - 1, ativo + 1); marcar(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); ativo = Math.max(0, ativo - 1); marcar(); }
+        else if (e.key === 'Home' && !busca.value) { e.preventDefault(); ativo = 0; marcar(); }
+        else if (e.key === 'End' && !busca.value) { e.preventDefault(); ativo = visiveis.length - 1; marcar(); }
+        else if (e.key === 'Enter') { e.preventDefault(); escolher(visiveis[ativo]); }   // não envia o formulário
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); }   // não fecha o modal
+        else if (e.key === 'Tab') fechar(false);
+      });
+      ul.addEventListener('mousedown', e => e.preventDefault());   // mantém o foco na busca
+      ul.addEventListener('click', e => {
+        const li = e.target.closest('[role="option"]');
+        if (li) escolher(visiveis[Number(li.dataset.i)]);
+      });
+
+      // Quando o código muda o select (sel.value = …, troca de opções, disabled), o botão acompanha
+      Object.defineProperty(sel, 'value', {
+        configurable: true,
+        get() { return valorNativo.get.call(this); },
+        set(v) { valorNativo.set.call(this, v); atualizarRotulo(); if (!pop.hidden) listar(); }
+      });
+      new MutationObserver(() => { atualizarRotulo(); if (!pop.hidden) listar(); })
+        .observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+      sel.addEventListener('change', atualizarRotulo);
+
+      atualizarRotulo();
+    }
+
+    // Fecha ao clicar fora, ao rolar a página (a lista é fixa na tela) ou ao redimensionar
+    document.addEventListener('mousedown', e => { if (aberto && !aberto.wrap.contains(e.target)) aberto.fechar(false); });
+    addEventListener('scroll', e => { if (aberto && !aberto.pop.contains(e.target)) aberto.fechar(false); }, true);
+    addEventListener('resize', () => { if (aberto) aberto.fechar(false); });
+
+    // Aplica em todos os selects: os que já existem e os que forem criados depois
+    const varrer = raiz => {
+      if (raiz.matches && raiz.matches('select')) melhorar(raiz);
+      if (raiz.querySelectorAll) raiz.querySelectorAll('select').forEach(melhorar);
+    };
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) varrer(n); })))
+      .observe(document.documentElement, { childList: true, subtree: true });
+    varrer(document);
+  })();
 </script>
