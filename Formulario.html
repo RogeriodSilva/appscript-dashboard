@@ -5,12 +5,12 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
 <!-- Fundo escuro -->
-<div id="fxOverlay" class="hidden fixed inset-0 z-40 bg-gray-900/50"></div>
+<div id="fxOverlay" class="hidden fixed inset-0 z-40 bg-black/60"></div>
 
 <!-- ============ Modal: Nova venda ============ -->
 <div id="mdVenda" role="dialog" aria-modal="true" aria-labelledby="frmTitulo" aria-describedby="frmSub"
   class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-  <form id="frmVenda" tabindex="-1" class="relative w-full max-w-4xl my-6 bg-white rounded-2xl shadow-xl focus:outline-none" novalidate>
+  <form id="frmVenda" tabindex="-1" class="relative w-full max-w-4xl my-6 bg-surface rounded-2xl shadow-xl focus:outline-none" novalidate>
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
         <h2 id="frmTitulo" class="text-lg font-semibold">Nova venda</h2>
@@ -23,9 +23,9 @@
     </div>
     <div id="frmErro" class="hidden mx-6 mb-2 p-3 rounded-lg bg-red-50 text-sm text-red-700"></div>
     <div class="flex flex-wrap justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
-      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Cancelar</button>
-      <button id="btnOutra" type="submit" data-outra="1" class="px-4 py-2 text-sm font-medium rounded-lg border border-blue-600 text-blue-700 bg-white hover:bg-blue-50">Salvar e adicionar outra</button>
-      <button type="submit" class="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700">Salvar</button>
+      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-surface hover:bg-gray-100">Cancelar</button>
+      <button id="btnOutra" type="submit" data-outra="1" class="px-4 py-2 text-sm font-medium rounded-lg border border-blue-600 text-blue-700 bg-surface hover:bg-blue-50">Salvar e adicionar outra</button>
+      <button type="submit" class="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent-forte">Salvar</button>
     </div>
   </form>
 </div>
@@ -33,7 +33,7 @@
 <!-- ============ Modal: Importar planilha ============ -->
 <div id="mdImport" role="dialog" aria-modal="true" aria-labelledby="impTitulo" aria-describedby="impSub"
   class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-  <div tabindex="-1" class="relative w-full max-w-5xl my-6 bg-white rounded-2xl shadow-xl focus:outline-none">
+  <div tabindex="-1" class="relative w-full max-w-5xl my-6 bg-surface rounded-2xl shadow-xl focus:outline-none">
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
         <h2 id="impTitulo" class="text-lg font-semibold">Importar várias vendas</h2>
@@ -44,16 +44,16 @@
 
     <div class="px-6 py-5 space-y-5">
       <ol class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-        <li class="p-4 rounded-xl border border-gray-200">
+        <li class="p-4 rounded-2xl border border-gray-200">
           <p class="font-semibold">1. Baixe o modelo</p>
           <p class="text-xs text-gray-500 mt-1 mb-3">Abas “Dados” (colunas de JAN–DEZ + MÊS) e “LISTA” (valores atuais). Colunas calculadas, como SaaStizado, a planilha preenche sozinha.</p>
           <button id="btnModelo" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100"></button>
         </li>
-        <li class="p-4 rounded-xl border border-gray-200">
+        <li class="p-4 rounded-2xl border border-gray-200">
           <p class="font-semibold">2. Preencha</p>
           <p class="text-xs text-gray-500 mt-1">Uma venda por linha. MÊS e RAZÃO SOCIAL são obrigatórios.</p>
         </li>
-        <li class="p-4 rounded-xl border border-gray-200">
+        <li class="p-4 rounded-2xl border border-gray-200">
           <p class="font-semibold">3. Envie o arquivo</p>
           <p class="text-xs text-gray-500 mt-1 mb-3">.xlsx, .xls ou .csv</p>
           <input id="arqImport" type="file" accept=".xlsx,.xls,.csv"
@@ -62,13 +62,13 @@
       </ol>
 
       <div id="impResumo" class="hidden"></div>
-      <div id="impPrevia" class="hidden overflow-x-auto border border-gray-200 rounded-xl max-h-[45vh]"></div>
+      <div id="impPrevia" class="hidden overflow-x-auto border border-gray-200 rounded-2xl max-h-[45vh]"></div>
     </div>
 
     <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
-      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Cancelar</button>
+      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-surface hover:bg-gray-100">Cancelar</button>
       <button id="btnImportar" type="button" disabled
-        class="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40">Inserir linhas</button>
+        class="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent-forte disabled:opacity-40">Inserir linhas</button>
     </div>
   </div>
 </div>
@@ -76,7 +76,7 @@
 <!-- ============ Modal: Configurações ============ -->
 <div id="mdConfig" role="dialog" aria-modal="true" aria-labelledby="cfgTitulo" aria-describedby="cfgSub"
   class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-  <form id="frmConfig" tabindex="-1" class="relative w-full max-w-3xl my-6 bg-white rounded-2xl shadow-xl focus:outline-none" novalidate>
+  <form id="frmConfig" tabindex="-1" class="relative w-full max-w-3xl my-6 bg-surface rounded-2xl shadow-xl focus:outline-none" novalidate>
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
         <h2 id="cfgTitulo" class="text-lg font-semibold">Configurações</h2>
@@ -92,13 +92,13 @@
         <p class="text-xs text-gray-500 mt-0.5 mb-3">Valor da célula META, abaixo de “Subtotais” na aba do mês.</p>
         <div class="grid grid-cols-1 sm:grid-cols-[10rem_1fr_auto] gap-3 items-end">
           <label class="text-xs font-medium text-gray-600">Mês
-            <select id="cfgMes" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm bg-white"></select>
+            <select id="cfgMes" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm bg-surface"></select>
           </label>
           <label class="text-xs font-medium text-gray-600">Meta (R$)
             <input id="cfgMeta" inputmode="decimal" placeholder="0,00" autocomplete="off"
               class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm text-right tabular-nums">
           </label>
-          <button id="btnSalvarMeta" type="submit" class="h-[38px] px-4 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40">Salvar meta</button>
+          <button id="btnSalvarMeta" type="submit" class="h-[38px] px-4 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent-forte disabled:opacity-40">Salvar meta</button>
         </div>
         <p id="cfgMetaInfo" class="mt-2 text-xs text-gray-500"></p>
         <div id="cfgErro" class="hidden mt-3 p-3 rounded-lg bg-red-50 text-sm text-red-700"></div>
@@ -113,13 +113,13 @@
     </div>
 
     <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
-      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Fechar</button>
+      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-surface hover:bg-gray-100">Fechar</button>
     </div>
   </form>
 </div>
 
 <!-- Aviso rápido -->
-<div id="fxToast" class="hidden fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm text-white"></div>
+<div id="fxToast" class="hidden fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-2xl shadow-lg text-sm text-white"></div>
 
 <script>
 (() => {
@@ -220,7 +220,7 @@
   function toast(msg, ok = true) {
     const t = $('fxToast');
     t.textContent = msg;
-    t.className = `fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm text-white ${ok ? 'bg-green-700' : 'bg-red-700'}`;
+    t.className = `fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-2xl shadow-lg text-sm text-white ${ok ? 'bg-toast-ok' : 'bg-perigo'}`;
     clearTimeout(t._t); t._t = setTimeout(() => t.classList.add('hidden'), 5000);
   }
 
@@ -245,7 +245,7 @@
     const campoHtml = campo => {
       if (campo === 'mes') {
         return `<label class="text-xs font-medium text-gray-600">Mês (aba) *
-          <select name="mes" required class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm bg-white">
+          <select name="mes" required class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm bg-surface">
             ${CFG.meses.map(m => `<option ${m === mesAtual ? 'selected' : ''}>${m}</option>`).join('')}
           </select></label>`;
       }
@@ -263,7 +263,7 @@
       const lista = opcoesLista(campo);
       if (lista) {
         return `<label class="text-xs font-medium text-gray-600">${rot}
-          <select name="${campo}" ${obrigatorio(campo) ? 'required' : ''} class="${base} bg-white">
+          <select name="${campo}" ${obrigatorio(campo) ? 'required' : ''} class="${base} bg-surface">
             <option value="">Selecione…</option>
             ${lista.map(v => `<option value="${esc(v.trim())}">${esc(v)}</option>`).join('')}
           </select></label>`;
@@ -675,20 +675,20 @@
   // ---------- Listas (aba LISTA): um card por coluna, com select + remover e campo + adicionar ----------
   const BTN_ICONE = 'inline-flex items-center justify-center h-[34px] min-w-[34px] px-2 rounded-lg border text-sm font-medium disabled:opacity-40';
   const BTN_REMOVER = `${BTN_ICONE} border-gray-300 text-gray-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300`;
-  const BTN_CONFIRMAR = `${BTN_ICONE} border-red-600 bg-red-600 text-white hover:bg-red-700`;
+  const BTN_CONFIRMAR = `${BTN_ICONE} border-perigo bg-perigo text-white hover:bg-perigo-forte`;
 
   function cardLista(chave, lista, selecionado) {
     const itens = lista.itens || [];
     const vazia = !itens.length;
     return `
-      <div class="rounded-xl border border-gray-200 p-3" data-lista="${esc(chave)}">
+      <div class="rounded-2xl border border-gray-200 p-3" data-lista="${esc(chave)}">
         <div class="flex items-baseline justify-between gap-2">
           <span class="text-xs font-semibold text-gray-700 truncate" title="${esc(lista.nome)}">${esc(lista.nome)}</span>
           <span class="text-xs text-gray-400 whitespace-nowrap">${itens.length} ${itens.length === 1 ? 'item' : 'itens'}</span>
         </div>
         <div class="mt-2 flex gap-2">
           <select data-campo="sel" ${vazia ? 'disabled' : ''} aria-label="Itens de ${esc(lista.nome)}"
-            class="flex-1 min-w-0 rounded-lg border border-gray-300 px-2 py-1.5 text-sm bg-white disabled:bg-gray-50 disabled:text-gray-400">
+            class="flex-1 min-w-0 rounded-lg border border-gray-300 px-2 py-1.5 text-sm bg-surface disabled:bg-gray-50 disabled:text-gray-400">
             ${vazia ? '<option>Lista vazia</option>'
                     : itens.map(v => `<option value="${esc(v)}" ${v === selecionado ? 'selected' : ''}>${esc(v)}</option>`).join('')}
           </select>
