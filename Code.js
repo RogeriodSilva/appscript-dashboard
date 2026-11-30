@@ -124,9 +124,15 @@ function getDashboardData(forcar) {
     return sh ? lerMes_(sh, aba, i) : { aba: aba, ordem: i, existe: false, meta: 0, recorrentePlanilha: 0, vendas: [] };
   });
 
+  let colunas = [];
+  try { colunas = colunasModelo_(ss); } catch (e) { /* sem aba de mês: tabela usa só o que vier nas vendas */ }
+
   const resultado = {
     titulo: CONFIG.TITULO,
     camposRecorrente: CONFIG.CAMPOS_RECORRENTE,
+    colunas: colunas,                       // colunas da planilha (aba modelo), na ordem da planilha
+    camposNumericos: CAMPOS_NUMERICOS,
+    camposData: CAMPOS_DATA,
     meses: meses,
     listas: lerListas_(ss),
     atualizadoEm: new Date().toISOString()
@@ -165,13 +171,8 @@ function lerMes_(sheet, aba, ordem) {
     const row = values[r];
     if (row.some(c => normalizar_(c) === CONFIG.TEXTO_FIM)) { fim = r; break; }
 
-    const v = { mes: aba, linha: r + 1 };
-    Object.keys(colunas).forEach(campo => {
-      const cell = row[colunas[campo]];
-      if (CAMPOS_NUMERICOS.indexOf(campo) >= 0) v[campo] = numero_(cell);
-      else if (cell instanceof Date) v[campo] = Utilities.formatDate(cell, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-      else v[campo] = String(cell === null ? '' : cell).trim();
-    });
+    const v = lerLinha_(row, colunas);
+    v.mes = aba; v.linha = r + 1;
 
     // Só conta como venda se tiver identificação
     if (v.razaoSocial || v.proposta || v.codCliente || v.oportunidade) vendas.push(v);
@@ -182,6 +183,21 @@ function lerMes_(sheet, aba, ordem) {
   const recorrente = valorAoLado_(values, fim, 'RECORRENTE') || valorAoLado_(values, fim, 'REALIZADO');
 
   return { aba: aba, ordem: ordem, existe: true, meta: meta, recorrentePlanilha: recorrente, vendas: vendas };
+}
+
+/**
+ * Converte uma linha da planilha em { campo: valor } — números como número, datas como
+ * "aaaa-mm-dd" e o resto como texto. Usado na leitura e na checagem da edição (atualizarVenda).
+ */
+function lerLinha_(row, colunas) {
+  const v = {};
+  Object.keys(colunas).forEach(campo => {
+    const cell = row[colunas[campo]];
+    if (CAMPOS_NUMERICOS.indexOf(campo) >= 0) v[campo] = numero_(cell);
+    else if (cell instanceof Date) v[campo] = Utilities.formatDate(cell, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    else v[campo] = String(cell === null || cell === undefined ? '' : cell).trim();
+  });
+  return v;
 }
 
 /** Procura uma célula com o rótulo (a partir da linha inicio) e retorna o 1º número à direita. */

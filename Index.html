@@ -6,7 +6,12 @@
   <title><?= titulo ?></title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Ícones: Material Symbols. Para usar um ícone novo, inclua o nome em icon_names (ordem alfabética).
+       Lista: https://fonts.google.com/icons -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,check_circle,close,delete,download,error,refresh,settings,upload_file,view_column,warning&display=block">
   <style>
+    .material-symbols-outlined { font-size: 20px; line-height: 1; vertical-align: middle; user-select: none; }
+    .material-symbols-outlined.sm { font-size: 16px; }
     .spinner { border: 3px solid #e5e7eb; border-top-color: #257de0; border-radius: 9999px;
                width: 2rem; height: 2rem; animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -37,22 +42,26 @@
       </div>
       <div class="flex flex-wrap gap-2 self-start sm:self-auto">
         <button id="btnReload"
-          class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">
-          ↻ Atualizar dados
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">
+          <span class="material-symbols-outlined" aria-hidden="true">refresh</span>Atualizar dados
         </button>
         <button type="button" onclick="abrirImportacao()"
-          class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">
-          ⇪ Importar planilha
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">
+          <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>Importar planilha
         </button>
         <button type="button" onclick="abrirNovaVenda()"
-          class="px-3 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700">
-          + Nova venda
+          class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span>Nova venda
+        </button>
+        <button type="button" onclick="abrirConfiguracoes()" title="Configurações" aria-label="Configurações"
+          class="flex items-center justify-center h-[38px] w-[38px] rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+          <span class="material-symbols-outlined" aria-hidden="true">settings</span>
         </button>
       </div>
     </header>
 
-    <!-- Filtros -->
-    <section class="bg-white border border-gray-200 rounded-xl p-4">
+    <!-- Filtros (fixos no topo ao rolar, a partir de telas médias) -->
+    <section id="secFiltros" class="md:sticky md:top-5 z-30 bg-white border border-gray-200 rounded-xl p-4 transition-shadow">
       <div id="filtros" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 items-end"></div>
     </section>
 
@@ -117,11 +126,34 @@
     <!-- Tabela -->
     <section class="bg-white border border-gray-200 rounded-xl">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-gray-200">
-        <h2 class="text-sm font-semibold text-gray-800">Propostas <span id="qtdTabela" class="font-normal text-gray-500"></span></h2>
-        <div class="flex gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-gray-800">Propostas <span id="qtdTabela" class="font-normal text-gray-500"></span></h2>
+          <p class="text-xs text-gray-500">Duplo clique em uma linha para editar</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
           <input id="busca" type="search" placeholder="Buscar cliente, proposta, produto…"
             class="w-full sm:w-72 rounded-lg border border-gray-300 px-3 py-2 text-sm">
-          <button id="btnCsv" class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100 whitespace-nowrap">Exportar CSV</button>
+          <!-- Seletor de colunas visíveis -->
+          <div class="relative">
+            <button id="btnColunas" type="button" aria-haspopup="true" aria-expanded="false"
+              class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100 whitespace-nowrap">
+              <span class="material-symbols-outlined" aria-hidden="true">view_column</span><span id="btnColunasTxt">Colunas</span>
+            </button>
+            <div id="menuColunas" class="hidden absolute right-0 z-[35] mt-2 w-72 bg-white border border-gray-200 rounded-xl shadow-lg">
+              <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-100 text-xs">
+                <span class="font-semibold text-gray-700">Colunas visíveis</span>
+                <span class="flex gap-3">
+                  <button type="button" data-col-acao="todas" class="font-medium text-blue-700 hover:underline">Todas</button>
+                  <button type="button" data-col-acao="padrao" class="font-medium text-blue-700 hover:underline">Padrão</button>
+                </span>
+              </div>
+              <div id="listaColunas" class="max-h-80 overflow-y-auto p-1.5"></div>
+            </div>
+          </div>
+          <button id="btnExcel" title="Exporta as propostas filtradas, com todas as colunas (todas as páginas)"
+            class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100 whitespace-nowrap">
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>Exportar Excel
+          </button>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -130,8 +162,15 @@
           <tbody id="tbody" class="divide-y divide-gray-100"></tbody>
         </table>
       </div>
-      <div class="flex items-center justify-between p-4 border-t border-gray-200 text-sm text-gray-600">
-        <span id="pagInfo"></span>
+      <div class="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-gray-200 text-sm text-gray-600">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label class="flex items-center gap-2">Mostrar
+            <input id="porPagina" type="number" min="1" step="1" inputmode="numeric"
+              class="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-right tabular-nums">
+            por página
+          </label>
+          <span id="pagInfo"></span>
+        </div>
         <div class="flex gap-2">
           <button id="prev" class="px-3 py-1.5 rounded-lg border border-gray-300 disabled:opacity-40">Anterior</button>
           <button id="next" class="px-3 py-1.5 rounded-lg border border-gray-300 disabled:opacity-40">Próxima</button>
@@ -143,7 +182,7 @@
 <script>
   // ================= Configuração do front =================
   const COR = '#257de0', COR_HOVER = '#1a63b8', COR_OK = '#16a34a', COR_META = '#cbd5e1';
-  const PAGE = 15;
+  const PAGE = 15;   // linhas por página padrão (o usuário pode mudar embaixo da tabela)
   const NOMES_MES = { JAN:'Jan', FEV:'Fev', MAR:'Mar', ABR:'Abr', MAI:'Mai', JUN:'Jun',
                       JUL:'Jul', AGO:'Ago', SET:'Set', OUT:'Out', NOV:'Nov', DEZ:'Dez' };
 
@@ -166,6 +205,11 @@
     { id: 'comesn',     titulo: 'Com ESN',            status: ['COM ESN'] }
   ];
 
+  // Status da proposta quando as linhas dela têm status diferentes:
+  //  'cada'     -> a proposta conta em todos os status que aparecem nas linhas dela
+  //  'primeira' -> vale só o status da 1ª linha da proposta (ordem JAN..DEZ, de cima para baixo)
+  const STATUS_PROPOSTA = 'primeira';
+
   // Cards de linhas de receita
   const RECEITAS = [['cdu', 'CDU'], ['saas', 'SaaS'], ['sms', 'SMS']];
 
@@ -174,16 +218,20 @@
     ['servRecorrente', 'Serv. recorrente'], ['servico', 'Serviço']
   ];
 
-  const COLUNAS = [
-    { k: 'mes', t: 'Mês' }, { k: 'classif', t: 'Classif.' }, { k: 'status', t: 'Status' },
-    { k: 'proposta', t: 'Proposta' }, { k: 'razaoSocial', t: 'Razão social' }, { k: 'esn', t: 'ESN' },
-    { k: 'segmento', t: 'Segmento' }, { k: 'produto', t: 'Produto' },
-    { k: 'saastizado', t: 'SaaStizado', num: true }, { k: 'servico', t: 'Serviço', num: true },
-    { k: 'dataChegada', t: 'Chegada', data: true }
-  ];
+  // Tabela: tem todas as colunas da planilha (a lista vem do servidor, na ordem da planilha).
+  // Estas aparecem por padrão; as outras a pessoa liga no botão "Colunas" (fica salvo no navegador).
+  const COLUNAS_PADRAO = ['mes', 'classif', 'status', 'proposta', 'razaoSocial', 'esn',
+                          'segmento', 'produto', 'saastizado', 'servico', 'dataChegada'];
+  const TEXTO_LONGO = ['razaoSocial', 'produto', 'obs', 'info'];   // cortadas com "…" na tabela
 
   // ================= Estado =================
-  const S = { dados: null, vendas: [], filtro: {}, grupoStatus: '', busca: '', pag: 1, sortK: null, sortDir: 1 };
+  const S = { dados: null, vendas: [], filtro: {}, grupoStatus: '', busca: '', pag: 1, sortK: null, sortDir: 1, porPagina: PAGE };
+  // Lembra a escolha de linhas por página neste navegador
+  try { const n = parseInt(localStorage.getItem('dashboard.porPagina'), 10); if (n >= 1) S.porPagina = n; } catch (e) {}
+  // ...e as colunas visíveis da tabela
+  S.colunas = [];
+  S.colVisiveis = new Set(COLUNAS_PADRAO);
+  try { const c = JSON.parse(localStorage.getItem('dashboard.colunas')); if (Array.isArray(c) && c.length) S.colVisiveis = new Set(c); } catch (e) {}
   const charts = {};
   const $ = id => document.getElementById(id);
   const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -213,7 +261,22 @@
   function receber(d) {
     S.dados = d;
     S.vendas = d.meses.flatMap(m => m.vendas);
-    $('atualizado').textContent = `${int.format(S.vendas.length)} propostas · atualizado em ${new Date(d.atualizadoEm).toLocaleString('pt-BR')}`;
+    // Colunas da tabela: Mês (aba) + todas as colunas reconhecidas da planilha
+    const cols = (d.colunas && d.colunas.length) ? d.colunas
+      : Object.keys(S.vendas[0] || {}).filter(k => k !== 'mes' && k !== 'linha').map(k => ({ campo: k, titulo: k }));
+    S.colunas = [{ k: 'mes', t: 'Mês' }].concat(cols.map(c => ({
+      k: c.campo, t: c.titulo, formula: !!c.formula,
+      num: (d.camposNumericos || []).includes(c.campo),
+      data: (d.camposData || []).includes(c.campo)
+    })));
+    montarMenuColunas();
+    // Grupo de status de cada proposta = o da 1ª linha dela que tem status preenchido
+    S.grupoProposta = new Map();
+    S.vendas.forEach(v => {
+      const k = chaveProposta(v);
+      if (!S.grupoProposta.has(k) && String(v.status || '').trim()) S.grupoProposta.set(k, grupoDe(v.status));
+    });
+    $('atualizado').textContent = `${int.format(qtdPropostas(S.vendas))} propostas · atualizado em ${new Date(d.atualizadoEm).toLocaleString('pt-BR')}`;
     montarFiltros();
     render();
     $('loading').classList.add('hidden');
@@ -253,7 +316,7 @@
   function filtradas(opts = {}) {
     return S.vendas.filter(v =>
       (opts.semMes || !S.filtro.mes || v.mes === S.filtro.mes) &&
-      (opts.semStatus || !S.grupoStatus || grupoDe(v.status) === S.grupoStatus) &&
+      (opts.semStatus || !S.grupoStatus || grupoDaLinha(v) === S.grupoStatus) &&
       FILTROS.every(f => f.id === 'mes' || !S.filtro[f.id] || norm(v[f.id]) === S.filtro[f.id]));
   }
 
@@ -269,6 +332,15 @@
   // RECORRENTE = SMS + SaaS + Cloud + Serv. recorrente (campos definidos em CONFIG.CAMPOS_RECORRENTE)
   const recorrente = v => S.dados.camposRecorrente.reduce((s, k) => s + (Number(v[k]) || 0), 0);
   const soma = (arr, fn) => arr.reduce((s, x) => s + fn(x), 0);
+  // Uma proposta pode ter várias linhas na planilha: as contagens usam o NÚMERO da proposta (sem repetir).
+  // Linha sem número de proposta conta como uma proposta sozinha.
+  const chaveProposta = v => norm(v.proposta) || `#${v.mes}:${v.linha}`;
+  const qtdPropostas = arr => new Set(arr.map(chaveProposta)).size;
+  // Grupo de status usado nos cards e no filtro por card (ver STATUS_PROPOSTA).
+  // No modo 'primeira', todas as linhas da proposta seguem o status da 1ª, então o card e a tabela batem.
+  const grupoDaLinha = v => STATUS_PROPOSTA === 'primeira'
+    ? (S.grupoProposta.get(chaveProposta(v)) ?? null)
+    : grupoDe(v.status);
 
   // ================= Render =================
   function render() {
@@ -308,15 +380,15 @@
         <p class="mt-2 text-xs text-gray-500"><span class="font-semibold text-gray-800">${pct.format(ating)}</span> da meta · ${esc(obsMeta)}</p>`) +
       tile('SaaStizado', brl.format(soma(vendas, v => v.saastizado || 0)),
         `<p class="mt-2 text-xs text-gray-500">CDU ÷ 21,82 + Recorrente</p>`) +
-      tile('Propostas', int.format(vendas.length),
-        `<p class="mt-2 text-xs text-gray-500">${int.format(clientes)} clientes distintos</p>`);
+      tile('Propostas', int.format(qtdPropostas(vendas)),
+        `<p class="mt-2 text-xs text-gray-500">${int.format(clientes)} clientes distintos · ${int.format(vendas.length)} linhas</p>`);
   }
 
   // ---------- Linhas de receita (CDU, SaaS, SMS) ----------
   function renderReceitas(vendas) {
     $('receitas').innerHTML = RECEITAS.map(([k, t]) => {
       const total = soma(vendas, v => v[k] || 0);
-      const qtd = vendas.filter(v => (v[k] || 0) > 0).length;
+      const qtd = qtdPropostas(vendas.filter(v => (v[k] || 0) > 0));
       return `
         <div class="bg-white border border-gray-200 rounded-xl p-5">
           <p class="text-xs font-medium text-gray-500">${t}</p>
@@ -329,7 +401,7 @@
   // ---------- Contratos por status ----------
   function renderStatus(vendas) {
     $('status').innerHTML = STATUS_GRUPOS.map(g => {
-      const qtd = vendas.filter(v => grupoDe(v.status) === g.id).length;
+      const qtd = qtdPropostas(vendas.filter(v => grupoDaLinha(v) === g.id));
       const ativo = S.grupoStatus === g.id;
       return `
         <button data-g="${g.id}" title="${esc(g.status.join(', '))}" class="text-left rounded-xl border p-4 transition
@@ -435,7 +507,7 @@
     let lista = q ? vendas.filter(v => Object.values(v).some(x => String(x).toLowerCase().includes(q))) : vendas.slice();
 
     if (S.sortK) {
-      const k = S.sortK, d = S.sortDir, col = COLUNAS.find(c => c.k === k);
+      const k = S.sortK, d = S.sortDir, col = S.colunas.find(c => c.k === k);
       const ordemMes = Object.keys(NOMES_MES);
       lista.sort((a, b) => {
         if (k === 'mes') return (ordemMes.indexOf(a.mes) - ordemMes.indexOf(b.mes)) * d;
@@ -445,53 +517,174 @@
     }
     S.lista = lista;
 
-    const pags = Math.max(1, Math.ceil(lista.length / PAGE));
+    // Se o valor por página for maior que o total, cabe tudo em uma página só
+    const porPag = S.porPagina;
+    const pags = Math.max(1, Math.ceil(lista.length / porPag));
     S.pag = Math.min(S.pag, pags);
-    const ini = (S.pag - 1) * PAGE;
+    const ini = (S.pag - 1) * porPag;
 
-    $('thead').innerHTML = COLUNAS.map(c => {
+    const cols = colunasVisiveis();
+    $('thead').innerHTML = cols.map(c => {
       const seta = S.sortK === c.k ? (S.sortDir > 0 ? ' ▲' : ' ▼') : '';
-      return `<th data-k="${c.k}" class="px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''}">${c.t}${seta}</th>`;
+      return `<th data-k="${esc(c.k)}" class="px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''}">${esc(c.t)}${seta}</th>`;
     }).join('');
 
-    $('tbody').innerHTML = lista.length ? lista.slice(ini, ini + PAGE).map(v => `
-      <tr class="hover:bg-gray-50">${COLUNAS.map(c => {
+    // data-i = posição em S.lista (usada no duplo clique para abrir a edição)
+    $('tbody').innerHTML = lista.length ? lista.slice(ini, ini + porPag).map((v, i) => `
+      <tr data-i="${ini + i}" class="hover:bg-blue-50/60 cursor-pointer" title="Duplo clique para editar">${cols.map(c => {
         let val = v[c.k];
         if (c.k === 'mes') val = NOMES_MES[val] || val;
-        const txt = c.num ? brl2.format(val || 0) : c.data ? fmtData(val) : esc(val);
-        const cls = c.num ? 'text-right tabular-nums' : c.k === 'razaoSocial' || c.k === 'produto' ? 'max-w-[16rem] truncate' : '';
+        const txt = c.num ? brl2.format(val || 0) : c.data ? esc(fmtData(val)) : esc(val);
+        const cls = c.num ? 'text-right tabular-nums' : TEXTO_LONGO.includes(c.k) ? 'max-w-[16rem] truncate' : '';
         return `<td class="px-4 py-2.5 whitespace-nowrap ${cls}" title="${esc(val)}">${txt || '<span class="text-gray-300">—</span>'}</td>`;
       }).join('')}</tr>`).join('')
-      : `<tr><td colspan="${COLUNAS.length}" class="px-4 py-10 text-center text-gray-500">Nenhuma proposta encontrada.</td></tr>`;
+      : `<tr><td colspan="${cols.length}" class="px-4 py-10 text-center text-gray-500">Nenhuma proposta encontrada.</td></tr>`;
 
-    $('qtdTabela').textContent = `(${int.format(lista.length)})`;
-    $('pagInfo').textContent = lista.length ? `${ini + 1}–${Math.min(ini + PAGE, lista.length)} de ${int.format(lista.length)}` : '';
+    // A tabela mostra uma linha da planilha por vez; o título informa as propostas distintas
+    const nProp = qtdPropostas(lista);
+    $('qtdTabela').textContent = nProp === lista.length
+      ? `(${int.format(nProp)})`
+      : `(${int.format(nProp)} em ${int.format(lista.length)} linhas)`;
+    $('pagInfo').textContent = lista.length ? `${ini + 1}–${Math.min(ini + porPag, lista.length)} de ${int.format(lista.length)} linhas` : '';
     $('prev').disabled = S.pag <= 1;
     $('next').disabled = S.pag >= pags;
   }
 
-  function exportarCsv() {
+  // ---------- Colunas visíveis ----------
+  function colunasVisiveis() {
+    const v = S.colunas.filter(c => S.colVisiveis.has(c.k));
+    return v.length ? v : S.colunas.slice(0, 1);
+  }
+
+  function salvarColunas() {
+    try { localStorage.setItem('dashboard.colunas', JSON.stringify([...S.colVisiveis])); } catch (e) {}
+  }
+
+  function montarMenuColunas() {
+    $('listaColunas').innerHTML = S.colunas.map(c => `
+      <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 text-sm text-gray-700 cursor-pointer">
+        <input type="checkbox" data-col="${esc(c.k)}" ${S.colVisiveis.has(c.k) ? 'checked' : ''} class="rounded border-gray-300">
+        <span class="truncate" title="${esc(c.t)}">${esc(c.t)}</span>
+      </label>`).join('');
+    const vis = S.colunas.filter(c => S.colVisiveis.has(c.k)).length;
+    $('btnColunasTxt').textContent = `Colunas (${vis}/${S.colunas.length})`;
+  }
+
+  function menuColunasAberto(abrir) {
+    $('menuColunas').classList.toggle('hidden', !abrir);
+    $('btnColunas').setAttribute('aria-expanded', String(abrir));
+  }
+
+  /**
+   * Exporta a tabela (com filtros, busca e ordenação atuais, todas as páginas e TODAS as colunas,
+   * mesmo as escondidas na tela) para .xlsx.
+   * Valores saem como número e datas como data de verdade, para dar para somar e filtrar no Excel.
+   * Usa a biblioteca XLSX (SheetJS), carregada no Formulario.html.
+   */
+  function exportarExcel() {
+    if (typeof XLSX === 'undefined') return alert('Não foi possível carregar o gerador de planilhas. Recarregue a página.');
+
+    // Data "aaaa-mm-dd" -> número de série do Excel. Calculado em UTC de propósito: passar um Date
+    // para o SheetJS no fuso de Brasília grava 23:59 do dia anterior e o Excel mostra a data errada.
+    const serialExcel = s => {
+      const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5 : (s || '');
+    };
+    const COLUNAS = S.colunas;
     const linhas = [COLUNAS.map(c => c.t)].concat((S.lista || []).map(v => COLUNAS.map(c =>
-      c.num ? String(v[c.k] || 0).replace('.', ',') : c.data ? fmtData(v[c.k]) : String(v[c.k] ?? ''))));
-    const csv = linhas.map(l => l.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\n');
+      c.num ? Number(v[c.k]) || 0 : c.data ? serialExcel(v[c.k]) : String(v[c.k] ?? ''))));
+
+    const ws = XLSX.utils.aoa_to_sheet(linhas);
+
+    // Formatos: moeda nas colunas de valor, dd/mm/aaaa nas de data
+    COLUNAS.forEach((c, ci) => {
+      if (!c.num && !c.data) return;
+      for (let r = 1; r < linhas.length; r++) {
+        const cel = ws[XLSX.utils.encode_cell({ r, c: ci })];
+        if (cel && cel.t === 'n') cel.z = c.num ? '"R$" #,##0.00' : 'dd/mm/yyyy';
+      }
+    });
+
+    // Largura das colunas pelo maior conteúdo (limite de 50) e filtro no cabeçalho
+    ws['!cols'] = COLUNAS.map((c, ci) => ({
+      wch: Math.min(50, linhas.reduce((max, l, r) => {
+        const x = l[ci];
+        const tam = r && c.data && typeof x === 'number' ? 10 : typeof x === 'number' ? brl2.format(x).length : String(x).length;
+        return Math.max(max, tam);
+      }, 0) + 2)
+    }));
+    ws['!autofilter'] = { ref: ws['!ref'] };
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Propostas');
+    const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+
+    const hoje = new Date();
+    const nome = `propostas_${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}.xlsx`;
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'propostas.csv';
-    a.click();
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   // ================= Eventos =================
   $('busca').addEventListener('input', e => { S.busca = e.target.value; S.pag = 1; renderTabela(filtradas()); });
   $('prev').addEventListener('click', () => { S.pag--; renderTabela(filtradas()); });
   $('next').addEventListener('click', () => { S.pag++; renderTabela(filtradas()); });
+
+  // Linhas por página: aplica enquanto digita; campo vazio ou inválido volta ao último valor ao sair
+  $('porPagina').value = S.porPagina;
+  $('porPagina').addEventListener('input', e => {
+    const n = parseInt(e.target.value, 10);
+    if (!(n >= 1)) return;
+    S.porPagina = n; S.pag = 1;
+    try { localStorage.setItem('dashboard.porPagina', n); } catch (err) {}
+    renderTabela(filtradas());
+  });
+  $('porPagina').addEventListener('change', e => { e.target.value = S.porPagina; });
   $('thead').addEventListener('click', e => {
     const th = e.target.closest('th'); if (!th) return;
     S.sortDir = S.sortK === th.dataset.k ? -S.sortDir : 1;
     S.sortK = th.dataset.k;
     renderTabela(filtradas());
   });
-  $('btnCsv').addEventListener('click', exportarCsv);
+  $('btnExcel').addEventListener('click', exportarExcel);
+
+  // Duplo clique numa linha: abre o modal de venda em modo edição (Formulario.html)
+  $('tbody').addEventListener('dblclick', e => {
+    const tr = e.target.closest('tr[data-i]');
+    const v = tr && S.lista[Number(tr.dataset.i)];
+    if (!v) return;
+    if (window.getSelection) window.getSelection().removeAllRanges();   // o duplo clique seleciona texto
+    abrirEdicao(v);
+  });
+
+  // Menu de colunas
+  $('btnColunas').addEventListener('click', e => {
+    e.stopPropagation();
+    menuColunasAberto($('menuColunas').classList.contains('hidden'));
+  });
+  $('menuColunas').addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => menuColunasAberto(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') menuColunasAberto(false); });
+  $('listaColunas').addEventListener('change', e => {
+    const k = e.target.dataset.col; if (!k) return;
+    if (e.target.checked) S.colVisiveis.add(k); else S.colVisiveis.delete(k);
+    salvarColunas(); montarMenuColunas(); renderTabela(filtradas());
+  });
+  $('menuColunas').querySelectorAll('[data-col-acao]').forEach(b => b.addEventListener('click', () => {
+    S.colVisiveis = new Set(b.dataset.colAcao === 'todas' ? S.colunas.map(c => c.k) : COLUNAS_PADRAO);
+    salvarColunas(); montarMenuColunas(); renderTabela(filtradas());
+  }));
   $('btnReload').addEventListener('click', () => carregar(true));
+
+  // Filtros fixos: quando grudam no topo, perdem o arredondamento de cima e ganham sombra
+  new IntersectionObserver(([e]) => {
+    const fixo = e.intersectionRatio < 1 && e.boundingClientRect.top <= 0;
+    e.target.classList.toggle('shadow-md', fixo);
+    e.target.classList.toggle('rounded-t-none', fixo);
+  }, { rootMargin: '-1px 0px 0px 0px', threshold: [1] }).observe($('secFiltros'));
 
   carregar(false);
 </script>

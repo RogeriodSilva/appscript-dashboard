@@ -5,6 +5,8 @@
  * - salvarVendas(registros): grava 1 ou várias vendas na aba do mês, nas primeiras linhas
  *   vazias antes de "Subtotais" (insere linhas se precisar). Células com fórmula nunca são
  *   sobrescritas.
+ * - atualizarVenda(aba, linha, original, alteracoes): edita uma venda existente (duplo clique
+ *   na tabela), só se a linha ainda for a mesma que o dashboard leu.
  * - gerarModeloImportacao(): gera um .xlsx com as abas "Dados" (mesmas colunas de JAN..DEZ +
  *   coluna MÊS) e "LISTA" (valores atuais), com dropdowns e a fórmula do SAASTIZADO.
  *
@@ -15,21 +17,8 @@ const CAMPOS_OBRIGATORIOS = ['mes', 'razaoSocial'];
 
 function getFormularioConfig() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const modelo = abaModelo_(ss);
-  const info = localizarTabela_(modelo);
-  if (!info) throw new Error('Não encontrei o cabeçalho na aba ' + modelo.getName());
-
-  const formulas = modelo.getRange(info.linhaCabecalho + 1, 1, 1, modelo.getLastColumn()).getFormulas()[0];
-  const colunas = Object.keys(info.col)
-    .sort((a, b) => info.col[a] - info.col[b])
-    .map(campo => ({
-      campo: campo,
-      titulo: String(info.cabecalho[info.col[campo]]).replace(/\s+/g, ' ').trim(),
-      formula: !!formulas[info.col[campo]]
-    }));
-
   return {
-    colunas: colunas,
+    colunas: colunasModelo_(ss),
     listas: lerListas_(ss),
     listasPorCampo: LISTAS_POR_CAMPO,
     camposNumericos: CAMPOS_NUMERICOS,
@@ -98,6 +87,67 @@ function salvarVendas(registros) {
   }
 }
 
+/**
+ * Edita uma venda já gravada (duplo clique na tabela do dashboard).
+ *  aba, linha: onde a venda está (vêm de getDashboardData: v.mes e v.linha).
+ *  original:   a venda como o dashboard a leu. Se a linha da planilha não bater mais com ela
+ *              (alguém inseriu/apagou linhas ou editou a venda), nada é gravado — evita
+ *              sobrescrever a linha errada.
+ *  alteracoes: só os campos alterados { campo: novoValor }. Células com fórmula nunca são escritas.
+ */
+function atualizarVenda(aba, linha, original, alteracoes) {
+  aba = String(aba || '').trim().toUpperCase();
+  linha = Number(linha);
+  if (CONFIG.ABAS_MESES.indexOf(aba) < 0) throw new Error(`Mês "${aba}" inválido.`);
+  if (!Number.isInteger(linha) || linha < 1) throw new Error('Linha inválida.');
+  if (!original || !alteracoes || !Object.keys(alteracoes).length) throw new Error('Nenhuma alteração para gravar.');
+  if ('razaoSocial' in alteracoes && !String(alteracoes.razaoSocial || '').trim()) {
+    throw new Error('Preencha a razão social.');
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(aba);
+  if (!sh) throw new Error(`A aba ${aba} não existe.`);
+
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
+  try {
+    const info = localizarTabela_(sh);
+    if (!info) throw new Error('Não encontrei o cabeçalho na aba ' + aba);
+    if (linha <= info.linhaCabecalho || linha >= info.linhaFim) {
+      throw new Error('Essa venda não está mais nessa posição da planilha. Clique em "Atualizar dados" e tente de novo.');
+    }
+
+    const largura = sh.getLastColumn();
+    const faixa = sh.getRange(linha, 1, 1, largura);
+    const atual = lerLinha_(faixa.getValues()[0], info.col);
+    const diferentes = Object.keys(atual).filter(c => !mesmoValor_(c, atual[c], original[c]));
+    if (diferentes.length) {
+      throw new Error('Essa venda foi alterada na planilha depois que o dashboard carregou. ' +
+                      'Clique em "Atualizar dados" e edite de novo.');
+    }
+
+    const porColuna = {};
+    Object.keys(alteracoes).forEach(campo => {
+      if (info.col[campo] === undefined) return;          // campo que não existe nessa aba
+      porColuna[info.col[campo]] = converter_(campo, alteracoes[campo]);
+    });
+    escreverBlocos_(sh, linha, porColuna, faixa.getFormulas()[0]);   // pula células com fórmula
+
+    SpreadsheetApp.flush();
+    limparCache();
+    return { aba: aba, linha: linha, campos: Object.keys(porColuna).length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Compara dois valores de um campo do jeito que o dashboard os enxerga (número x texto). */
+function mesmoValor_(campo, a, b) {
+  if (CAMPOS_NUMERICOS.indexOf(campo) >= 0) return Math.abs((Number(a) || 0) - (Number(b) || 0)) < 1e-9;
+  return String(a === null || a === undefined ? '' : a).trim() === String(b === null || b === undefined ? '' : b).trim();
+}
+
 /** Gera o modelo .xlsx e devolve em base64 para o navegador baixar. */
 function gerarModeloImportacao() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -127,8 +177,10 @@ function gerarModeloImportacao() {
       lista.setFrozenRows(1);
     }
 
-    // ---- Dados: MÊS + mesmas colunas da aba modelo
-    const titulos = ['MÊS'].concat(cfg.colunas.map(c => c.titulo));
+    // ---- Dados: MÊS + colunas da aba modelo que a pessoa preenche.
+    // Colunas com fórmula (ex.: SAASTIZADO) ficam de fora: a importação as ignora e a planilha as calcula.
+    const colunas = cfg.colunas.filter(c => !c.formula);
+    const titulos = ['MÊS'].concat(colunas.map(c => c.titulo));
     dados.getRange(1, 1, 1, titulos.length).setValues([titulos])
       .setFontWeight('bold').setBackground('#1e3a5f').setFontColor('#ffffff').setWrap(true);
     dados.setFrozenRows(1);
@@ -138,9 +190,9 @@ function gerarModeloImportacao() {
       SpreadsheetApp.newDataValidation().requireValueInList(cfg.meses, true).setAllowInvalid(false).build());
 
     const colDe = {};  // campo -> nº da coluna em Dados
-    cfg.colunas.forEach((c, i) => (colDe[c.campo] = i + 2));
+    colunas.forEach((c, i) => (colDe[c.campo] = i + 2));
 
-    cfg.colunas.forEach(c => {
+    colunas.forEach(c => {
       const col = colDe[c.campo];
       const rng = dados.getRange(2, col, LINHAS, 1);
 
@@ -181,6 +233,25 @@ function gerarModeloImportacao() {
 }
 
 // ------------------------------------------------------------------ auxiliares
+
+/**
+ * Colunas reconhecidas da aba modelo, na ordem da planilha:
+ * [{ campo, titulo, formula }] — formula = true quando a 1ª linha de dados tem fórmula.
+ */
+function colunasModelo_(ss) {
+  const modelo = abaModelo_(ss);
+  const info = localizarTabela_(modelo);
+  if (!info) throw new Error('Não encontrei o cabeçalho na aba ' + modelo.getName());
+
+  const formulas = modelo.getRange(info.linhaCabecalho + 1, 1, 1, modelo.getLastColumn()).getFormulas()[0];
+  return Object.keys(info.col)
+    .sort((a, b) => info.col[a] - info.col[b])
+    .map(campo => ({
+      campo: campo,
+      titulo: String(info.cabecalho[info.col[campo]]).replace(/\s+/g, ' ').trim(),
+      formula: !!formulas[info.col[campo]]
+    }));
+}
 
 function abaModelo_(ss) {
   const m = ss.getSheetByName(CONFIG.ABA_MODELO);

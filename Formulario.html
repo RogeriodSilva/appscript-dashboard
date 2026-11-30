@@ -1,5 +1,5 @@
 <!-- =====================================================================
-     Formulario.html — modal "Nova venda" e modal "Importar planilha"
+     Formulario.html — modais "Nova venda", "Importar planilha" e "Configurações"
      Incluído no Index.html com  <?!= include('Formulario') ?>
      ===================================================================== -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -12,10 +12,10 @@
   <form id="frmVenda" class="relative w-full max-w-4xl my-6 bg-white rounded-2xl shadow-xl" novalidate>
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
-        <h2 class="text-lg font-semibold">Nova venda</h2>
-        <p class="text-xs text-gray-500">Campos com * são obrigatórios · campos com 🔒 são calculados pela planilha</p>
+        <h2 id="frmTitulo" class="text-lg font-semibold">Nova venda</h2>
+        <p id="frmSub" class="text-xs text-gray-500">Campos com * são obrigatórios · campos bloqueados são calculados pela planilha</p>
       </div>
-      <button type="button" data-fechar class="p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar">✕</button>
+      <button type="button" data-fechar class="flex p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </div>
     <div id="frmCorpo" class="px-6 py-5 space-y-6 max-h-[70vh] overflow-y-auto">
       <p class="text-sm text-gray-500">Carregando campos…</p>
@@ -23,7 +23,7 @@
     <div id="frmErro" class="hidden mx-6 mb-2 p-3 rounded-lg bg-red-50 text-sm text-red-700"></div>
     <div class="flex flex-wrap justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
       <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Cancelar</button>
-      <button type="submit" data-outra="1" class="px-4 py-2 text-sm font-medium rounded-lg border border-blue-600 text-blue-700 bg-white hover:bg-blue-50">Salvar e adicionar outra</button>
+      <button id="btnOutra" type="submit" data-outra="1" class="px-4 py-2 text-sm font-medium rounded-lg border border-blue-600 text-blue-700 bg-white hover:bg-blue-50">Salvar e adicionar outra</button>
       <button type="submit" class="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700">Salvar</button>
     </div>
   </form>
@@ -37,19 +37,19 @@
         <h2 class="text-lg font-semibold">Importar várias vendas</h2>
         <p class="text-xs text-gray-500">Baixe o modelo, preencha a aba “Dados” e envie o arquivo</p>
       </div>
-      <button type="button" data-fechar class="p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar">✕</button>
+      <button type="button" data-fechar class="flex p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </div>
 
     <div class="px-6 py-5 space-y-5">
       <ol class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
         <li class="p-4 rounded-xl border border-gray-200">
           <p class="font-semibold">1. Baixe o modelo</p>
-          <p class="text-xs text-gray-500 mt-1 mb-3">Abas “Dados” (mesmas colunas de JAN–DEZ + MÊS) e “LISTA” (valores atuais).</p>
-          <button id="btnModelo" type="button" class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100">⬇ Baixar modelo .xlsx</button>
+          <p class="text-xs text-gray-500 mt-1 mb-3">Abas “Dados” (colunas de JAN–DEZ + MÊS) e “LISTA” (valores atuais). Colunas calculadas, como SaaStizado, a planilha preenche sozinha.</p>
+          <button id="btnModelo" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100"></button>
         </li>
         <li class="p-4 rounded-xl border border-gray-200">
           <p class="font-semibold">2. Preencha</p>
-          <p class="text-xs text-gray-500 mt-1">Uma venda por linha. MÊS e RAZÃO SOCIAL são obrigatórios. Colunas cinzas são calculadas — deixe em branco.</p>
+          <p class="text-xs text-gray-500 mt-1">Uma venda por linha. MÊS e RAZÃO SOCIAL são obrigatórios.</p>
         </li>
         <li class="p-4 rounded-xl border border-gray-200">
           <p class="font-semibold">3. Envie o arquivo</p>
@@ -69,6 +69,50 @@
         class="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40">Inserir linhas</button>
     </div>
   </div>
+</div>
+
+<!-- ============ Modal: Configurações ============ -->
+<div id="mdConfig" class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+  <form id="frmConfig" class="relative w-full max-w-3xl my-6 bg-white rounded-2xl shadow-xl" novalidate>
+    <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+      <div>
+        <h2 class="text-lg font-semibold">Configurações</h2>
+        <p class="text-xs text-gray-500">Alterações gravadas direto na planilha</p>
+      </div>
+      <button type="button" data-fechar class="flex p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+    </div>
+
+    <div class="px-6 py-5 space-y-8 max-h-[70vh] overflow-y-auto">
+      <!-- Meta do mês -->
+      <section>
+        <h3 class="text-sm font-semibold text-gray-800">Definir meta do mês</h3>
+        <p class="text-xs text-gray-500 mt-0.5 mb-3">Valor da célula META, abaixo de “Subtotais” na aba do mês.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-[10rem_1fr_auto] gap-3 items-end">
+          <label class="text-xs font-medium text-gray-600">Mês
+            <select id="cfgMes" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm bg-white"></select>
+          </label>
+          <label class="text-xs font-medium text-gray-600">Meta (R$)
+            <input id="cfgMeta" inputmode="decimal" placeholder="0,00" autocomplete="off"
+              class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm text-right tabular-nums">
+          </label>
+          <button id="btnSalvarMeta" type="submit" class="h-[38px] px-4 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40">Salvar meta</button>
+        </div>
+        <p id="cfgMetaInfo" class="mt-2 text-xs text-gray-500"></p>
+        <div id="cfgErro" class="hidden mt-3 p-3 rounded-lg bg-red-50 text-sm text-red-700"></div>
+      </section>
+
+      <!-- Listas (aba LISTA) -->
+      <section>
+        <h3 class="text-sm font-semibold text-gray-800">Listas</h3>
+        <p class="text-xs text-gray-500 mt-0.5 mb-3">Opções dos campos de seleção e dos filtros. Cada lista é uma coluna da aba LISTA.</p>
+        <div id="cfgListas" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </section>
+    </div>
+
+    <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
+      <button type="button" data-fechar class="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Fechar</button>
+    </div>
+  </form>
 </div>
 
 <!-- Aviso rápido -->
@@ -92,6 +136,10 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const normalizar = v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  /** Ícone Material Symbols (o nome precisa estar em icon_names, no <head> do Index.html). */
+  const icone = (nome, cls = '') => `<span class="material-symbols-outlined ${cls}" aria-hidden="true">${nome}</span>`;
+  const ROTULO_MODELO = icone('download') + 'Baixar modelo .xlsx';
+  $('btnModelo').innerHTML = ROTULO_MODELO;
 
   /** "R$ 1.500,50" | "1500.5" | 1500.5 -> 1500.5 */
   function numeroBR(v) {
@@ -99,6 +147,7 @@
     let s = String(v ?? '').replace(/[R$\s]/g, '');
     if (!s) return '';
     if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');   // "10.000" = dez mil
     const n = parseFloat(s);
     return isNaN(n) ? '' : n;
   }
@@ -106,7 +155,7 @@
   // ---------------- Modal helpers ----------------
   function abrir(id) { $('fxOverlay').classList.remove('hidden'); $(id).classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
   function fechar() {
-    ['mdVenda', 'mdImport', 'fxOverlay'].forEach(i => $(i).classList.add('hidden'));
+    ['mdVenda', 'mdImport', 'mdConfig', 'fxOverlay'].forEach(i => $(i).classList.add('hidden'));
     document.body.style.overflow = '';
   }
   document.querySelectorAll('[data-fechar]').forEach(b => b.addEventListener('click', fechar));
@@ -151,7 +200,7 @@
       const base = 'mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm';
 
       if (col.formula) {
-        return `<label class="text-xs font-medium text-gray-600">🔒 ${rot}
+        return `<label class="text-xs font-medium text-gray-600">${rot}
           <input name="${campo}" readonly tabindex="-1" data-formula
             class="${base} bg-gray-100 text-gray-700 font-semibold cursor-not-allowed"
             value="${campo === 'saastizado' ? brl.format(0) : 'Calculado pela planilha'}"></label>`;
@@ -218,6 +267,7 @@
 
   $('frmVenda').addEventListener('submit', e => {
     e.preventDefault();
+    if (EDITANDO) return salvarEdicao();
     const outra = e.submitter && e.submitter.dataset.outra;
     const r = lerFormulario();
     const faltando = CFG.obrigatorios.filter(c => !String(r[c] ?? '').trim())
@@ -254,10 +304,111 @@
       .salvarVendas([r]);
   });
 
+  /** Título e botões do modal: "Nova venda" ou "Editar venda". */
+  function modoFormulario(venda) {
+    EDITANDO = venda || null;
+    $('frmTitulo').textContent = venda ? 'Editar venda' : 'Nova venda';
+    $('frmSub').textContent = venda
+      ? `Aba ${venda.mes}, linha ${venda.linha} · campos bloqueados são calculados pela planilha`
+      : 'Campos com * são obrigatórios · campos bloqueados são calculados pela planilha';
+    $('btnOutra').classList.toggle('hidden', !!venda);
+    $('frmErro').classList.add('hidden');
+  }
+
   window.abrirNovaVenda = () => {
+    modoFormulario(null);
     abrir('mdVenda');
-    carregarConfig(() => { montarFormulario(); $('frmErro').classList.add('hidden'); });
+    carregarConfig(() => montarFormulario());
   };
+
+  // ================= EDIÇÃO (duplo clique na tabela) =================
+  let EDITANDO = null;      // venda aberta para edição (objeto vindo do dashboard)
+
+  window.abrirEdicao = venda => {
+    modoFormulario(venda);
+    abrir('mdVenda');
+    carregarConfig(() => { montarFormulario(); preencherFormulario(venda); });
+  };
+
+  const fmtNum = n => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  /** Coloca os valores da venda nos campos do formulário. */
+  function preencherFormulario(v) {
+    const f = $('frmVenda');
+    [...f.elements].forEach(el => {
+      if (!el.name) return;
+      const campo = el.name, val = v[campo];
+
+      if (campo === 'mes') {                     // mudar de mês = mover a venda de aba: não permitido aqui
+        el.value = v.mes; el.disabled = true;
+        el.title = 'Para mudar o mês, mova a linha para a aba do outro mês na planilha.';
+        return;
+      }
+      if (el.hasAttribute('data-formula')) {     // só mostra o valor calculado
+        if (campo !== 'saastizado') el.value = CFG.camposNumericos.includes(campo) ? brl.format(val || 0) : (val || '—');
+        return;
+      }
+      if (el.tagName === 'SELECT') {
+        const texto = String(val ?? '').trim();
+        // Valor que não está na LISTA: entra como opção, senão a edição apagaria o que já estava gravado
+        if (texto && ![...el.options].some(o => o.value === texto)) {
+          el.add(new Option(`${texto} (fora da lista)`, texto));
+        }
+        el.value = texto;
+        return;
+      }
+      if (el.hasAttribute('data-num')) { el.value = val ? fmtNum(val) : ''; return; }
+      if (el.type === 'date') {
+        // Data gravada como texto (não é data na planilha): mostra como texto para não perder
+        if (val && !/^\d{4}-\d{2}-\d{2}$/.test(val)) el.type = 'text';
+        el.value = val || '';
+        return;
+      }
+      el.value = val ?? '';
+    });
+    atualizarFormulas();
+  }
+
+  /** Mesmo critério do servidor (mesmoValor_): número compara como número; vazio e 0 são iguais. */
+  function igual(campo, a, b) {
+    if (CFG.camposNumericos.includes(campo)) return Math.abs((Number(a) || 0) - (Number(b) || 0)) < 1e-9;
+    return String(a ?? '').trim() === String(b ?? '').trim();
+  }
+
+  function salvarEdicao() {
+    const v = EDITANDO, r = lerFormulario();
+    const erro = $('frmErro');
+    if (!String(r.razaoSocial ?? '').trim()) {
+      erro.textContent = 'Preencha: ' + ((coluna('razaoSocial') || {}).titulo || 'Razão social');
+      erro.classList.remove('hidden');
+      return;
+    }
+    // Manda só o que mudou: o resto da linha fica exatamente como está na planilha
+    const alteracoes = {};
+    Object.keys(r).forEach(campo => {
+      if (campo === 'mes' || !coluna(campo)) return;
+      if (!igual(campo, r[campo], v[campo])) alteracoes[campo] = r[campo];
+    });
+    if (!Object.keys(alteracoes).length) { fechar(); return toast('Nada foi alterado.'); }
+
+    erro.classList.add('hidden');
+    const botoes = $('frmVenda').querySelectorAll('button[type=submit]');
+    botoes.forEach(b => b.disabled = true);
+    google.script.run
+      .withSuccessHandler(() => {
+        botoes.forEach(b => b.disabled = false);
+        const n = Object.keys(alteracoes).length;
+        toast(`Venda atualizada (${n} campo${n === 1 ? '' : 's'}) na aba ${v.mes}, linha ${v.linha}.`);
+        fechar();
+        carregar(true);
+      })
+      .withFailureHandler(err => {
+        botoes.forEach(b => b.disabled = false);
+        erro.textContent = err.message || err;
+        erro.classList.remove('hidden');
+      })
+      .atualizarVenda(v.mes, v.linha, v, alteracoes);
+  }
 
   // ================= IMPORTAÇÃO =================
   window.abrirImportacao = () => {
@@ -270,13 +421,13 @@
     b.disabled = true; b.textContent = 'Gerando modelo…';
     google.script.run
       .withSuccessHandler(res => {
-        b.disabled = false; b.textContent = '⬇ Baixar modelo .xlsx';
+        b.disabled = false; b.innerHTML = ROTULO_MODELO;
         const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
         const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         const a = document.createElement('a');
         a.href = url; a.download = res.nome; document.body.appendChild(a); a.click(); a.remove();
       })
-      .withFailureHandler(e => { b.disabled = false; b.textContent = '⬇ Baixar modelo .xlsx'; toast('Erro ao gerar modelo: ' + (e.message || e), false); })
+      .withFailureHandler(e => { b.disabled = false; b.innerHTML = ROTULO_MODELO; toast('Erro ao gerar modelo: ' + (e.message || e), false); })
       .gerarModeloImportacao();
   });
 
@@ -372,9 +523,9 @@
         <tbody class="divide-y divide-gray-100">
           ${registros.map(x => {
             const s = div(x.r, 'cdu') / CFG.divisorCdu + div(x.r, 'sms') + div(x.r, 'saas') + div(x.r, 'cloud') + div(x.r, 'servRecorrente');
-            const sit = x.erros.length ? `<span class="text-red-700">✕ ${esc(x.erros.join('; '))}</span>`
-                      : x.avisos.length ? `<span class="text-amber-700">⚠ ${esc(x.avisos.join('; '))}</span>`
-                      : '<span class="text-green-700">✓ OK</span>';
+            const sit = x.erros.length ? `<span class="inline-flex items-center gap-1 text-red-700">${icone('error', 'sm')}${esc(x.erros.join('; '))}</span>`
+                      : x.avisos.length ? `<span class="inline-flex items-center gap-1 text-amber-700">${icone('warning', 'sm')}${esc(x.avisos.join('; '))}</span>`
+                      : `<span class="inline-flex items-center gap-1 text-green-700">${icone('check_circle', 'sm')}OK</span>`;
             return `<tr class="${x.erros.length ? 'bg-red-50/40' : ''}">
               <td class="px-3 py-1.5 text-gray-500">${x.linha}</td><td class="px-3 py-1.5">${esc(x.r.mes)}</td>
               <td class="px-3 py-1.5 max-w-[16rem] truncate">${esc(x.r.razaoSocial)}</td><td class="px-3 py-1.5">${esc(x.r.status)}</td>
@@ -403,6 +554,178 @@
       })
       .withFailureHandler(e => { b.disabled = false; b.textContent = 'Tentar novamente'; toast('Erro: ' + (e.message || e), false); })
       .salvarVendas(importaveis);
+  });
+
+  // ================= CONFIGURAÇÕES =================
+  const NOMES_MES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+                           'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const fmtValor = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  /** Preenche o campo com a meta atual do mês escolhido (dados já carregados no dashboard). */
+  function preencherMeta() {
+    const m = S.dados.meses.find(x => x.aba === $('cfgMes').value);
+    const meta = m && m.meta ? m.meta : 0;
+    $('cfgMeta').value = meta ? fmtValor(meta) : '';
+    $('cfgMetaInfo').textContent = meta ? `Meta atual: ${brl.format(meta)}` : 'Nenhuma meta definida para este mês.';
+    $('cfgErro').classList.add('hidden');
+  }
+
+  window.abrirConfiguracoes = () => {
+    if (!S.dados) return toast('Aguarde o carregamento dos dados.', false);
+    const meses = S.dados.meses.filter(m => m.existe);
+    const padrao = S.filtro.mes || MESES_PT[new Date().getMonth()];
+    $('cfgMes').innerHTML = meses.map(m => {
+      const i = MESES_PT.indexOf(m.aba);
+      return `<option value="${esc(m.aba)}" ${m.aba === padrao ? 'selected' : ''}>${esc(i >= 0 ? NOMES_MES_LONGO[i] : m.aba)}</option>`;
+    }).join('');
+    preencherMeta();
+    montarListas();
+    abrir('mdConfig');
+    $('cfgMeta').focus();
+  };
+
+  $('cfgMes').addEventListener('change', preencherMeta);
+  $('cfgMeta').addEventListener('blur', () => {
+    const n = numeroBR($('cfgMeta').value);
+    if (n !== '') $('cfgMeta').value = fmtValor(n);
+  });
+
+  $('frmConfig').addEventListener('submit', e => {
+    e.preventDefault();
+    const aba = $('cfgMes').value;
+    const valor = numeroBR($('cfgMeta').value);
+    const erro = $('cfgErro');
+    if (!aba || valor === '' || valor < 0) {
+      erro.textContent = 'Informe um valor válido para a meta.';
+      erro.classList.remove('hidden');
+      return;
+    }
+    erro.classList.add('hidden');
+    const b = $('btnSalvarMeta');
+    b.disabled = true; b.textContent = 'Salvando…';
+
+    google.script.run
+      .withSuccessHandler(res => {
+        b.disabled = false; b.textContent = 'Salvar meta';
+        toast(`Meta de ${res.aba} definida em ${brl.format(res.meta)}.`);
+        fechar();
+        carregar(true);   // recarrega o dashboard com a meta nova
+      })
+      .withFailureHandler(err => {
+        b.disabled = false; b.textContent = 'Salvar meta';
+        erro.textContent = err.message || err;
+        erro.classList.remove('hidden');
+      })
+      .salvarMeta(aba, valor);
+  });
+
+  // ---------- Listas (aba LISTA): um card por coluna, com select + remover e campo + adicionar ----------
+  const BTN_ICONE = 'inline-flex items-center justify-center h-[34px] min-w-[34px] px-2 rounded-lg border text-sm font-medium disabled:opacity-40';
+  const BTN_REMOVER = `${BTN_ICONE} border-gray-300 text-gray-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300`;
+  const BTN_CONFIRMAR = `${BTN_ICONE} border-red-600 bg-red-600 text-white hover:bg-red-700`;
+
+  function cardLista(chave, lista, selecionado) {
+    const itens = lista.itens || [];
+    const vazia = !itens.length;
+    return `
+      <div class="rounded-xl border border-gray-200 p-3" data-lista="${esc(chave)}">
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-xs font-semibold text-gray-700 truncate" title="${esc(lista.nome)}">${esc(lista.nome)}</span>
+          <span class="text-xs text-gray-400 whitespace-nowrap">${itens.length} ${itens.length === 1 ? 'item' : 'itens'}</span>
+        </div>
+        <div class="mt-2 flex gap-2">
+          <select data-campo="sel" ${vazia ? 'disabled' : ''} aria-label="Itens de ${esc(lista.nome)}"
+            class="flex-1 min-w-0 rounded-lg border border-gray-300 px-2 py-1.5 text-sm bg-white disabled:bg-gray-50 disabled:text-gray-400">
+            ${vazia ? '<option>Lista vazia</option>'
+                    : itens.map(v => `<option value="${esc(v)}" ${v === selecionado ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+          </select>
+          <button type="button" data-acao="remover" ${vazia ? 'disabled' : ''} title="Remover o item selecionado"
+            class="${BTN_REMOVER}">${icone('delete')}</button>
+        </div>
+        <div class="mt-2 flex gap-2">
+          <input data-campo="novo" maxlength="200" placeholder="Novo item" autocomplete="off" aria-label="Novo item em ${esc(lista.nome)}"
+            class="flex-1 min-w-0 rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+          <button type="button" data-acao="adicionar" title="Adicionar à lista"
+            class="${BTN_ICONE} border-blue-600 text-blue-700 hover:bg-blue-50">${icone('add')}</button>
+        </div>
+      </div>`;
+  }
+
+  function montarListas() {
+    const listas = (S.dados && S.dados.listas) || {};
+    const chaves = Object.keys(listas);
+    $('cfgListas').innerHTML = chaves.length
+      ? chaves.map(k => cardLista(k, listas[k])).join('')
+      : '<p class="text-sm text-gray-500 sm:col-span-2">A aba LISTA não foi encontrada ou não tem colunas.</p>';
+  }
+
+  /** Troca o card pela versão atualizada (mantém o texto digitado no campo "novo", se pedido). */
+  function redesenharCard(card, chave, selecionado, manterTexto) {
+    const texto = manterTexto ? card.querySelector('[data-campo="novo"]').value : '';
+    card.outerHTML = cardLista(chave, S.dados.listas[chave], selecionado);
+    const novo = $('cfgListas').querySelector(`[data-lista="${CSS.escape(chave)}"]`);
+    if (novo && texto) novo.querySelector('[data-campo="novo"]').value = texto;
+    return novo;
+  }
+
+  function acaoLista(card, acao) {
+    const chave = card.dataset.lista;
+    const lista = S.dados.listas[chave];
+    const sel = card.querySelector('[data-campo="sel"]');
+    const campoNovo = card.querySelector('[data-campo="novo"]');
+    let valor, funcao;
+
+    if (acao === 'adicionar') {
+      valor = campoNovo.value.trim();
+      if (!valor) return campoNovo.focus();
+      if ((lista.itens || []).some(x => x.trim().toUpperCase() === valor.toUpperCase())) {
+        return toast(`"${valor}" já existe em ${lista.nome}.`, false);
+      }
+      funcao = 'adicionarItemLista';
+    } else {
+      valor = sel.value;
+      const btn = card.querySelector('[data-acao="remover"]');
+      if (btn.dataset.confirmar !== '1') {          // 1º clique: pede confirmação no próprio botão
+        btn.dataset.confirmar = '1';
+        btn.className = BTN_CONFIRMAR;
+        btn.textContent = 'Remover?';
+        btn.title = `Clique de novo para remover "${valor}"`;
+        clearTimeout(btn._t);
+        btn._t = setTimeout(() => {
+          if (!btn.isConnected) return;
+          btn.dataset.confirmar = ''; btn.className = BTN_REMOVER; btn.innerHTML = icone('delete'); btn.title = 'Remover o item selecionado';
+        }, 4000);
+        return;
+      }
+      funcao = 'removerItemLista';
+    }
+
+    card.querySelectorAll('button, input, select').forEach(el => el.disabled = true);
+    google.script.run
+      .withSuccessHandler(atualizada => {
+        S.dados.listas[chave] = atualizada;
+        CFG = null;                 // o formulário de venda/importação recarrega as listas
+        montarFiltros();            // filtros do dashboard (Index.html)
+        const novo = redesenharCard(card, chave, acao === 'adicionar' ? valor : '', false);
+        if (novo && acao === 'adicionar') novo.querySelector('[data-campo="novo"]').focus();
+        toast(acao === 'adicionar' ? `"${valor}" adicionado em ${atualizada.nome}.` : `"${valor}" removido de ${atualizada.nome}.`);
+      })
+      .withFailureHandler(err => {
+        redesenharCard(card, chave, sel.value, true);
+        toast(err.message || String(err), false);
+      })[funcao](chave, valor);
+  }
+
+  $('cfgListas').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-acao]');
+    if (btn) acaoLista(btn.closest('[data-lista]'), btn.dataset.acao);
+  });
+  // Enter no campo "novo item" adiciona (e não envia o formulário da meta)
+  $('cfgListas').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.matches('[data-campo="novo"]')) {
+      e.preventDefault();
+      acaoLista(e.target.closest('[data-lista]'), 'adicionar');
+    }
   });
 })();
 </script>
