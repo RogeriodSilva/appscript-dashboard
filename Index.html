@@ -1,16 +1,19 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <base target="_top">
   <meta charset="UTF-8">
-  <title><?= titulo ?></title>
+  <title>
+    <?= titulo ?>
+  </title>
 
   <!-- Tema: aplicado antes de tudo para a página não "piscar" no tema errado.
        Escolha salva no navegador ('claro' | 'escuro'); sem escolha, segue o sistema. -->
   <script>
     (function () {
       var t = null;
-      try { t = localStorage.getItem('dashboard.tema'); } catch (e) {}
+      try { t = localStorage.getItem('dashboard.tema'); } catch (e) { }
       if (t !== 'claro' && t !== 'escuro') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
       document.documentElement.dataset.theme = t === 'escuro' ? 'dark' : 'light';
     })();
@@ -24,19 +27,21 @@
       var v = function (n) { return 'rgb(var(--' + n + ') / <alpha-value>)'; };
       var escala = function (nome, tons) { var o = {}; tons.forEach(function (t) { o[t] = v(nome + '-' + t); }); return o; };
       tailwind.config = {
-        theme: { extend: {
-          fontFamily: { sans: ['Manrope', 'system-ui', 'Segoe UI', 'sans-serif'] },
-          colors: {
-            page: v('page'), surface: v('surface'), 'toast-ok': v('toast-ok'),
-            accent: { DEFAULT: v('accent'), forte: v('accent-forte') },
-            perigo: { DEFAULT: v('perigo'), forte: v('perigo-forte') },
-            gray:  escala('gray',  [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]),
-            blue:  escala('blue',  [50, 100, 200, 300, 500, 600, 700]),      // "blue" = índigo de destaque
-            red:   escala('red',   [50, 200, 300, 700]),
-            green: escala('green', [50, 700, 800]),
-            amber: escala('amber', [50, 700, 800])
+        theme: {
+          extend: {
+            fontFamily: { sans: ['Manrope', 'system-ui', 'Segoe UI', 'sans-serif'] },
+            colors: {
+              page: v('page'), surface: v('surface'), 'toast-ok': v('toast-ok'),
+              accent: { DEFAULT: v('accent'), forte: v('accent-forte') },
+              perigo: { DEFAULT: v('perigo'), forte: v('perigo-forte') },
+              gray: escala('gray', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]),
+              blue: escala('blue', [50, 100, 200, 300, 500, 600, 700]),      // "blue" = índigo de destaque
+              red: escala('red', [50, 200, 300, 700]),
+              green: escala('green', [50, 700, 800]),
+              amber: escala('amber', [50, 700, 800])
+            }
           }
-        } }
+        }
       };
     })();
   </script>
@@ -46,71 +51,201 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
   <!-- Ícones: Material Symbols. Para usar um ícone novo, inclua o nome em icon_names (ordem alfabética).
        Lista: https://fonts.google.com/icons -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check,check_circle,close,cloud,dark_mode,delete,description,download,error,expand_more,key,light_mode,refresh,search,settings,trending_up,upload_file,view_column,warning&display=block">
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check,check_circle,close,cloud,dark_mode,delete,description,download,error,expand_more,key,light_mode,refresh,search,settings,trending_up,upload_file,view_column,warning&display=block">
   <style>
     /* ---------- Paleta (r g b). Tema claro ---------- */
     :root {
       color-scheme: light;
-      --page: 244 245 251;      --surface: 255 255 255;
-      --gray-50: 247 248 252;   --gray-100: 239 241 248;  --gray-200: 228 230 240;  --gray-300: 208 212 228;
-      --gray-400: 112 117 142;  --gray-500: 91 96 120;    --gray-600: 72 76 99;     --gray-700: 52 55 76;
-      --gray-800: 36 38 56;     --gray-900: 25 27 42;
+      --page: 244 245 251;
+      --surface: 255 255 255;
+      --gray-50: 247 248 252;
+      --gray-100: 239 241 248;
+      --gray-200: 228 230 240;
+      --gray-300: 208 212 228;
+      --gray-400: 112 117 142;
+      --gray-500: 91 96 120;
+      --gray-600: 72 76 99;
+      --gray-700: 52 55 76;
+      --gray-800: 36 38 56;
+      --gray-900: 25 27 42;
       /* destaque índigo */
-      --blue-50: 238 240 255;   --blue-100: 224 228 255;  --blue-200: 199 205 254;  --blue-300: 165 175 252;
-      --blue-500: 99 102 241;   --blue-600: 79 70 229;    --blue-700: 67 56 202;
-      --accent: 79 70 229;      --accent-forte: 67 56 202;
-      --red-50: 254 242 242;    --red-200: 254 202 202;   --red-300: 252 165 165;   --red-700: 185 28 28;
-      --green-50: 236 253 245;  --green-700: 4 120 87;    --green-800: 6 95 70;
-      --amber-50: 255 251 235;  --amber-700: 180 83 9;    --amber-800: 146 64 14;
-      --perigo: 220 38 38;      --perigo-forte: 185 28 28; --toast-ok: 4 120 87;
+      --blue-50: 238 240 255;
+      --blue-100: 224 228 255;
+      --blue-200: 199 205 254;
+      --blue-300: 165 175 252;
+      --blue-500: 99 102 241;
+      --blue-600: 79 70 229;
+      --blue-700: 67 56 202;
+      --accent: 79 70 229;
+      --accent-forte: 67 56 202;
+      --red-50: 254 242 242;
+      --red-200: 254 202 202;
+      --red-300: 252 165 165;
+      --red-700: 185 28 28;
+      --green-50: 236 253 245;
+      --green-700: 4 120 87;
+      --green-800: 6 95 70;
+      --amber-50: 255 251 235;
+      --amber-700: 180 83 9;
+      --amber-800: 146 64 14;
+      --perigo: 220 38 38;
+      --perigo-forte: 185 28 28;
+      --toast-ok: 4 120 87;
       /* gráficos e linhas de receita (uma cor por tipo) */
-      --meta: 208 212 228;      --ok: 16 185 129;         --grade: 239 241 248;
-      --rc-cdu: 124 58 237;     --rc-saas: 8 145 178;     --rc-sms: 217 119 6;
-      --rc-cloud: 2 132 199;    --rc-serv-rec: 5 150 105; --rc-servico: 219 39 119;
+      --meta: 208 212 228;
+      --ok: 16 185 129;
+      --grade: 239 241 248;
+      --rc-cdu: 124 58 237;
+      --rc-saas: 8 145 178;
+      --rc-sms: 217 119 6;
+      --rc-cloud: 2 132 199;
+      --rc-serv-rec: 5 150 105;
+      --rc-servico: 219 39 119;
       /* card principal (Recorrente) */
-      --hero-de: 79 70 229;     --hero-ate: 124 58 237;
+      --hero-de: 79 70 229;
+      --hero-ate: 124 58 237;
     }
+
     /* ---------- Tema escuro ---------- */
     :root[data-theme="dark"] {
       color-scheme: dark;
-      --page: 13 15 32;         --surface: 22 25 48;
-      --gray-50: 28 32 59;      --gray-100: 36 41 73;     --gray-200: 44 49 84;     --gray-300: 62 68 110;
-      --gray-400: 146 151 182;  --gray-500: 163 168 197;  --gray-600: 188 192 217;  --gray-700: 209 212 232;
-      --gray-800: 225 227 243;  --gray-900: 236 238 250;
-      --blue-50: 37 38 86;      --blue-100: 45 46 104;    --blue-200: 67 68 150;    --blue-300: 99 102 241;
-      --blue-500: 129 140 248;  --blue-600: 99 102 241;   --blue-700: 165 180 252;
-      --accent: 99 102 241;     --accent-forte: 79 70 229;
-      --red-50: 58 22 34;       --red-200: 110 34 48;     --red-300: 153 27 27;     --red-700: 252 165 165;
-      --green-50: 16 46 40;     --green-700: 110 231 183; --green-800: 167 243 208;
-      --amber-50: 54 40 18;     --amber-700: 252 211 77;  --amber-800: 253 230 138;
-      --perigo: 220 38 38;      --perigo-forte: 185 28 28; --toast-ok: 4 120 87;
-      --meta: 62 68 110;        --ok: 52 211 153;         --grade: 36 41 73;
-      --rc-cdu: 167 139 250;    --rc-saas: 34 211 238;    --rc-sms: 251 191 36;
-      --rc-cloud: 56 189 248;   --rc-serv-rec: 52 211 153; --rc-servico: 244 114 182;
-      --hero-de: 67 56 202;     --hero-ate: 109 40 217;
+      --page: 13 15 32;
+      --surface: 22 25 48;
+      --gray-50: 28 32 59;
+      --gray-100: 36 41 73;
+      --gray-200: 44 49 84;
+      --gray-300: 62 68 110;
+      --gray-400: 146 151 182;
+      --gray-500: 163 168 197;
+      --gray-600: 188 192 217;
+      --gray-700: 209 212 232;
+      --gray-800: 225 227 243;
+      --gray-900: 236 238 250;
+      --blue-50: 37 38 86;
+      --blue-100: 45 46 104;
+      --blue-200: 67 68 150;
+      --blue-300: 99 102 241;
+      --blue-500: 129 140 248;
+      --blue-600: 99 102 241;
+      --blue-700: 165 180 252;
+      --accent: 99 102 241;
+      --accent-forte: 79 70 229;
+      --red-50: 58 22 34;
+      --red-200: 110 34 48;
+      --red-300: 153 27 27;
+      --red-700: 252 165 165;
+      --green-50: 16 46 40;
+      --green-700: 110 231 183;
+      --green-800: 167 243 208;
+      --amber-50: 54 40 18;
+      --amber-700: 252 211 77;
+      --amber-800: 253 230 138;
+      --perigo: 220 38 38;
+      --perigo-forte: 185 28 28;
+      --toast-ok: 4 120 87;
+      --meta: 62 68 110;
+      --ok: 52 211 153;
+      --grade: 36 41 73;
+      --rc-cdu: 167 139 250;
+      --rc-saas: 34 211 238;
+      --rc-sms: 251 191 36;
+      --rc-cloud: 56 189 248;
+      --rc-serv-rec: 52 211 153;
+      --rc-servico: 244 114 182;
+      --hero-de: 67 56 202;
+      --hero-ate: 109 40 217;
     }
 
-    .tabular-nums { font-variant-numeric: tabular-nums; }
-    .material-symbols-outlined { font-size: 20px; line-height: 1; vertical-align: middle; user-select: none; }
-    .material-symbols-outlined.sm { font-size: 16px; }
-    .spinner { border: 3px solid rgb(var(--gray-200)); border-top-color: rgb(var(--accent)); border-radius: 9999px;
-               width: 2rem; height: 2rem; animation: spin .8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } * { transition: none !important; } }
-    th[data-k] { cursor: pointer; user-select: none; }
-    th[data-k]:hover { color: rgb(var(--gray-900)); }
-    input, select, textarea { background-color: rgb(var(--surface)); color: inherit; }
-    :focus-visible { outline: 2px solid rgb(var(--blue-500)); outline-offset: 2px; }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .material-symbols-outlined {
+      font-size: 20px;
+      line-height: 1;
+      vertical-align: middle;
+      user-select: none;
+    }
+
+    .material-symbols-outlined.sm {
+      font-size: 16px;
+    }
+
+    .spinner {
+      border: 3px solid rgb(var(--gray-200));
+      border-top-color: rgb(var(--accent));
+      border-radius: 9999px;
+      width: 2rem;
+      height: 2rem;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spinner {
+        animation-duration: 2.4s;
+      }
+
+      * {
+        transition: none !important;
+      }
+    }
+
+    th[data-k] {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    th[data-k]:hover {
+      color: rgb(var(--gray-900));
+    }
+
+    input,
+    select,
+    textarea {
+      background-color: rgb(var(--surface));
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid rgb(var(--blue-500));
+      outline-offset: 2px;
+    }
 
     /* Card principal: o único com cor cheia no painel */
-    .hero { background: linear-gradient(135deg, rgb(var(--hero-de)), rgb(var(--hero-ate))); color: #fff; }
-    .hero .hero-trilho { background: rgb(255 255 255 / .22); }
-    .hero .hero-barra  { background: #fff; }
+    .hero {
+      background: linear-gradient(135deg, rgb(var(--hero-de)), rgb(var(--hero-ate)));
+      color: #fff;
+    }
+
+    .hero .hero-trilho {
+      background: rgb(255 255 255 / .22);
+    }
+
+    .hero .hero-barra {
+      background: #fff;
+    }
+
     /* Ícone colorido por tipo de receita */
-    .chip { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem;
-            border-radius: .75rem; color: rgb(var(--c)); background: rgb(var(--c) / .14); }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: .75rem;
+      color: rgb(var(--c));
+      background: rgb(var(--c) / .14);
+    }
   </style>
 </head>
+
 <body class="bg-page text-gray-900 antialiased">
 
   <div id="loading" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-page">
@@ -128,7 +263,9 @@
     <!-- Cabeçalho -->
     <header class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
       <div>
-        <h1 class="text-[1.75rem] leading-tight font-extrabold tracking-tight"><?= titulo ?></h1>
+        <h1 class="text-[1.75rem] leading-tight font-extrabold tracking-tight">
+          <?= titulo ?>
+        </h1>
         <p id="atualizado" class="text-sm text-gray-500 mt-1"></p>
       </div>
       <div class="flex flex-wrap gap-2 self-start sm:self-auto">
@@ -156,7 +293,8 @@
     </header>
 
     <!-- Filtros (fixos no topo ao rolar, a partir de telas médias) -->
-    <section id="secFiltros" class="md:sticky md:top-5 z-30 bg-surface border border-gray-200 rounded-2xl p-4 transition-shadow">
+    <section id="secFiltros"
+      class="md:sticky md:top-5 z-30 bg-surface border border-gray-200 rounded-2xl p-4 transition-shadow">
       <div id="filtros" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 items-end"></div>
     </section>
 
@@ -168,9 +306,12 @@
           <p id="subMeses" class="text-xs text-gray-500"></p>
         </div>
         <div class="flex flex-wrap items-center gap-4 text-xs text-gray-600">
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--meta))"></span>Meta</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--accent))"></span>Recorrente abaixo da meta</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--ok))"></span>✓ Meta atingida</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
+              style="background:rgb(var(--meta))"></span>Meta</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
+              style="background:rgb(var(--accent))"></span>Recorrente abaixo da meta</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
+              style="background:rgb(var(--ok))"></span>✓ Meta atingida</span>
         </div>
       </div>
       <div class="relative h-72"><canvas id="chMeses"></canvas></div>
@@ -182,18 +323,22 @@
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2 class="text-base font-bold text-gray-900">Acumulado do ano</h2>
           <div class="flex flex-wrap items-center gap-4 text-xs text-gray-600" aria-hidden="true">
-            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px]" style="border-color:rgb(var(--accent))"></span>Realizado</span>
-            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px] border-dashed" style="border-color:rgb(var(--accent))"></span>Projeção</span>
-            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px] border-dotted" style="border-color:rgb(var(--gray-400))"></span>Meta</span>
+            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px]"
+                style="border-color:rgb(var(--accent))"></span>Realizado</span>
+            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px] border-dashed"
+                style="border-color:rgb(var(--accent))"></span>Projeção</span>
+            <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px] border-dotted"
+                style="border-color:rgb(var(--gray-400))"></span>Meta</span>
           </div>
         </div>
         <p id="projecao" class="mt-1 mb-4 text-sm text-gray-600"></p>
-        <div class="relative flex-1 min-h-[16rem]"><canvas id="chAcumulado" role="img" aria-label="Recorrente acumulado no ano comparado com a meta acumulada"></canvas></div>
+        <div class="relative flex-1 min-h-[16rem]"><canvas id="chAcumulado" role="img"
+            aria-label="Recorrente acumulado no ano comparado com a meta acumulada"></canvas></div>
       </div>
       <div id="parados" class="bg-surface border border-gray-200 rounded-2xl p-5 flex flex-col"></div>
     </section>
 
-     <!-- Contratos por status -->
+    <!-- Contratos por status -->
     <section>
       <div class="flex items-baseline justify-between mb-2">
         <h2 class="text-base font-bold text-gray-900">Contratos por status</h2>
@@ -240,17 +385,22 @@
             <h2 class="text-base font-bold text-gray-900">Conversão das propostas</h2>
             <p id="convResumo" class="mt-1 text-sm text-gray-600"></p>
           </div>
-          <div id="convPor" role="group" aria-label="Agrupar conversão por" class="inline-flex rounded-lg border border-gray-300 p-0.5 text-sm font-medium">
+          <div id="convPor" role="group" aria-label="Agrupar conversão por"
+            class="inline-flex rounded-lg border border-gray-300 p-0.5 text-sm font-medium">
             <button type="button" data-por="esn" class="px-3 py-1.5 rounded-md">Por ESN</button>
             <button type="button" data-por="segmento" class="px-3 py-1.5 rounded-md">Por segmento</button>
           </div>
         </div>
         <div class="mt-3 mb-4 flex flex-wrap items-center gap-4 text-xs text-gray-600" aria-hidden="true">
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--ok))"></span>Contrato gerado</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--meta))"></span>Em andamento</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded" style="background:rgb(var(--perigo))"></span>Reprovada</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
+              style="background:rgb(var(--ok))"></span>Contrato gerado</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
+              style="background:rgb(var(--meta))"></span>Em andamento</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
+              style="background:rgb(var(--perigo))"></span>Reprovada</span>
         </div>
-        <div class="relative h-80"><canvas id="chConversao" role="img" aria-label="Porcentagem de propostas com contrato gerado, em andamento e reprovadas"></canvas></div>
+        <div class="relative h-80"><canvas id="chConversao" role="img"
+            aria-label="Porcentagem de propostas com contrato gerado, em andamento e reprovadas"></canvas></div>
       </div>
     </section>
 
@@ -258,7 +408,8 @@
     <section id="secTabela" class="bg-surface border border-gray-200 rounded-2xl scroll-mt-28">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-gray-200">
         <div>
-          <h2 class="text-base font-bold text-gray-900">Propostas <span id="qtdTabela" class="font-normal text-gray-500"></span></h2>
+          <h2 class="text-base font-bold text-gray-900">Propostas <span id="qtdTabela"
+              class="font-normal text-gray-500"></span></h2>
           <p class="text-xs text-gray-500">Duplo clique em uma linha para editar</p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -268,14 +419,18 @@
           <div class="relative">
             <button id="btnColunas" type="button" aria-haspopup="true" aria-expanded="false"
               class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100 whitespace-nowrap">
-              <span class="material-symbols-outlined" aria-hidden="true">view_column</span><span id="btnColunasTxt">Colunas</span>
+              <span class="material-symbols-outlined" aria-hidden="true">view_column</span><span
+                id="btnColunasTxt">Colunas</span>
             </button>
-            <div id="menuColunas" class="hidden absolute right-0 z-[35] mt-2 w-72 bg-surface border border-gray-200 rounded-2xl shadow-lg">
+            <div id="menuColunas"
+              class="hidden absolute right-0 z-[35] mt-2 w-72 bg-surface border border-gray-200 rounded-2xl shadow-lg">
               <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-100 text-xs">
                 <span class="font-semibold text-gray-700">Colunas visíveis</span>
                 <span class="flex gap-3">
-                  <button type="button" data-col-acao="todas" class="font-medium text-blue-700 hover:underline">Todas</button>
-                  <button type="button" data-col-acao="padrao" class="font-medium text-blue-700 hover:underline">Padrão</button>
+                  <button type="button" data-col-acao="todas"
+                    class="font-medium text-blue-700 hover:underline">Todas</button>
+                  <button type="button" data-col-acao="padrao"
+                    class="font-medium text-blue-700 hover:underline">Padrão</button>
                 </span>
               </div>
               <div id="listaColunas" class="max-h-80 overflow-y-auto p-1.5"></div>
@@ -289,7 +444,9 @@
       </div>
       <div class="overflow-x-auto">
         <table class="min-w-full text-sm">
-          <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500"><tr id="thead"></tr></thead>
+          <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+            <tr id="thead"></tr>
+          </thead>
           <tbody id="tbody" class="divide-y divide-gray-100"></tbody>
         </table>
       </div>
@@ -310,131 +467,134 @@
     </section>
   </main>
 
-<!-- $, esc, normalizar e os nomes dos meses (compartilhados com o Formulario.html) -->
-<?!= include('Comum'); ?>
+  <!-- $, esc, normalizar e os nomes dos meses (compartilhados com o Formulario.html) -->
+  <?!= include('Comum'); ?>
 
-<script>
-  // ================= Configuração do front =================
-  const PAGE = 15;   // linhas por página padrão (o usuário pode mudar embaixo da tabela)
+  <script>
+    // ================= Configuração do front =================
+    const PAGE = 15;   // linhas por página padrão (o usuário pode mudar embaixo da tabela)
 
-  // Filtros: campo da venda + chave da lista na aba LISTA (normalizada)
-  const FILTROS = [
-    { id: 'mes',       label: 'Mês' },
-    { id: 'esn',       label: 'ESN',           lista: 'ESNS' },
-    { id: 'gsn',       label: 'GSN',           lista: 'GSNS' },
-    { id: 'segmento',  label: 'Segmento',      lista: 'SEGMENTOS' },
-    { id: 'classif',   label: 'Classificação', lista: 'CLASSIFICACAO' },
-    { id: 'status',    label: 'Status',        lista: 'STATUSPROPOSTAS' }
-  ];
+    // Filtros: campo da venda + chave da lista na aba LISTA (normalizada)
+    const FILTROS = [
+      { id: 'mes', label: 'Mês' },
+      { id: 'esn', label: 'ESN', lista: 'ESNS' },
+      { id: 'gsn', label: 'GSN', lista: 'GSNS' },
+      { id: 'segmento', label: 'Segmento', lista: 'SEGMENTOS' },
+      { id: 'classif', label: 'Classificação', lista: 'CLASSIFICACAO' },
+      { id: 'status', label: 'Status', lista: 'STATUSPROPOSTAS' }
+    ];
 
-  // Cards de status: cada card agrupa um ou mais status da aba LISTA (comparação sem acento)
-  const STATUS_GRUPOS = [
-    { id: 'contrato',   titulo: 'Contrato gerado',    status: ['CONTRATO GERADO'] },
-    { id: 'aguardando', titulo: 'Aguardando análise', status: ['AGUARDANDO ANALISE'] },
-    { id: 'aprovacao',  titulo: 'Em aprovação',       status: ['APROVACAO', 'APROVACAO CLOUD', 'APROVACAO FINANCEIRO'] },
-    { id: 'reprovado',  titulo: 'Reprovado',          status: ['REPROVADA', 'REPROVADA FINANCEIRO'] },
-    { id: 'comesn',     titulo: 'Com ESN',            status: ['COM ESN'] }
-  ];
+    // Cards de status: cada card agrupa um ou mais status da aba LISTA (comparação sem acento)
+    const STATUS_GRUPOS = [
+      { id: 'contrato', titulo: 'Contrato gerado', status: ['CONTRATO GERADO'] },
+      { id: 'aguardando', titulo: 'Aguardando análise', status: ['AGUARDANDO ANALISE'] },
+      { id: 'aprovacao', titulo: 'Em aprovação', status: ['APROVACAO', 'APROVACAO CLOUD', 'APROVACAO FINANCEIRO'] },
+      { id: 'reprovado', titulo: 'Reprovado', status: ['REPROVADA', 'REPROVADA FINANCEIRO'] },
+      { id: 'comesn', titulo: 'Com ESN', status: ['COM ESN'] }
+    ];
 
-  // Status da proposta quando as linhas dela têm status diferentes:
-  //  'cada'     -> a proposta conta em todos os status que aparecem nas linhas dela
-  //  'primeira' -> vale só o status da 1ª linha da proposta (ordem JAN..DEZ, de cima para baixo)
-  const STATUS_PROPOSTA = 'primeira';
+    // Status da proposta quando as linhas dela têm status diferentes:
+    //  'cada'     -> a proposta conta em todos os status que aparecem nas linhas dela
+    //  'primeira' -> vale só o status da 1ª linha da proposta (ordem JAN..DEZ, de cima para baixo)
+    const STATUS_PROPOSTA = 'primeira';
 
-  // Tipos de receita: campo, nome, cor (variável CSS --rc-*) e ícone. A mesma cor aparece
-  // no card da linha de receita e na barra do gráfico "Composição dos valores".
-  const TIPOS = [
-    { k: 'cdu',            t: 'CDU',              cor: 'rc-cdu',      icone: 'key' },
-    { k: 'sms',            t: 'SMS',              cor: 'rc-sms',      icone: 'build' },
-    { k: 'saas',           t: 'SaaS',             cor: 'rc-saas',     icone: 'cloud' },
-    { k: 'cloud',          t: 'Cloud',            cor: 'rc-cloud',    icone: 'cloud' },
-    { k: 'servRecorrente', t: 'Serv. recorrente', cor: 'rc-serv-rec', icone: 'autorenew' },
-    { k: 'servico',        t: 'Serviço',          cor: 'rc-servico',  icone: 'build' }
-  ];
-  // Cards de linhas de receita
-  const RECEITAS = ['cdu', 'saas', 'sms'].map(k => TIPOS.find(x => x.k === k));
+    // Tipos de receita: campo, nome, cor (variável CSS --rc-*) e ícone. A mesma cor aparece
+    // no card da linha de receita e na barra do gráfico "Composição dos valores".
+    const TIPOS = [
+      { k: 'cdu', t: 'CDU', cor: 'rc-cdu', icone: 'key' },
+      { k: 'sms', t: 'SMS', cor: 'rc-sms', icone: 'build' },
+      { k: 'saas', t: 'SaaS', cor: 'rc-saas', icone: 'cloud' },
+      { k: 'cloud', t: 'Cloud', cor: 'rc-cloud', icone: 'cloud' },
+      { k: 'servRecorrente', t: 'Serv. recorrente', cor: 'rc-serv-rec', icone: 'autorenew' },
+      { k: 'servico', t: 'Serviço', cor: 'rc-servico', icone: 'build' }
+    ];
+    // Cards de linhas de receita
+    const RECEITAS = ['cdu', 'saas', 'sms'].map(k => TIPOS.find(x => x.k === k));
 
-  // Cores do tema atual, lidas das variáveis CSS (os gráficos precisam do valor, não da classe)
-  const cor = (nome, alfa = 1) => {
-    const rgb = getComputedStyle(document.documentElement).getPropertyValue('--' + nome).trim().split(/\s+/).join(',');
-    return alfa === 1 ? `rgb(${rgb})` : `rgba(${rgb},${alfa})`;
-  };
+    // Cores do tema atual, lidas das variáveis CSS (os gráficos precisam do valor, não da classe)
+    const cor = (nome, alfa = 1) => {
+      const rgb = getComputedStyle(document.documentElement).getPropertyValue('--' + nome).trim().split(/\s+/).join(',');
+      return alfa === 1 ? `rgb(${rgb})` : `rgba(${rgb},${alfa})`;
+    };
 
-  // Tabela: tem todas as colunas da planilha (a lista vem do servidor, na ordem da planilha).
-  // Estas aparecem por padrão; as outras a pessoa liga no botão "Colunas" (fica salvo no navegador).
-  const COLUNAS_PADRAO = ['mes', 'classif', 'status', 'proposta', 'razaoSocial', 'esn',
-                          'segmento', 'produto', 'saastizado', 'servico', 'dataChegada'];
-  const TEXTO_LONGO = ['razaoSocial', 'produto', 'obs', 'info'];   // cortadas com "…" na tabela
+    // Tabela: tem todas as colunas da planilha (a lista vem do servidor, na ordem da planilha).
+    // Estas aparecem por padrão; as outras a pessoa liga no botão "Colunas" (fica salvo no navegador).
+    const COLUNAS_PADRAO = ['mes', 'classif', 'status', 'proposta', 'razaoSocial', 'esn',
+      'segmento', 'produto', 'saastizado', 'servico', 'dataChegada'];
+    const TEXTO_LONGO = ['razaoSocial', 'produto', 'obs', 'info'];   // cortadas com "…" na tabela
 
-  // ================= Estado =================
-  const S = { dados: null, vendas: [], filtro: {}, grupoStatus: '', busca: '', pag: 1, sortK: null, sortDir: 1, porPagina: PAGE };
-  // Lembra a escolha de linhas por página neste navegador
-  try { const n = parseInt(localStorage.getItem('dashboard.porPagina'), 10); if (n >= 1) S.porPagina = n; } catch (e) {}
-  // ...e as colunas visíveis da tabela
-  S.colunas = [];
-  S.colVisiveis = new Set(COLUNAS_PADRAO);
-  try { const c = JSON.parse(localStorage.getItem('dashboard.colunas')); if (Array.isArray(c) && c.length) S.colVisiveis = new Set(c); } catch (e) {}
-  const charts = {};
-  const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-  const brl2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-  const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
-  const int = new Intl.NumberFormat('pt-BR');
-  const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
-  const norm = s => String(s ?? '').trim().toUpperCase();
-  const semAcento = s => norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
-  const grupoDe = status => { const s = semAcento(status); const g = STATUS_GRUPOS.find(g => g.status.includes(s)); return g ? g.id : null; };
-  const fmtData = s => s ? s.split('-').reverse().join('/') : '';
+    // ================= Estado =================
+    const S = { dados: null, vendas: [], filtro: {}, grupoStatus: '', busca: '', pag: 1, sortK: null, sortDir: 1, porPagina: PAGE };
+    // Lembra a escolha de linhas por página neste navegador
+    // try { 
+    //   const n = parseInt(localStorage.getItem('dashboard.porPagina'), 10); 
+    //   if (n >= 1) S.porPagina = n; 
+    // } catch (e) { }
+    // ...e as colunas visíveis da tabela
+    S.colunas = [];
+    S.colVisiveis = new Set(COLUNAS_PADRAO);
+    try { const c = JSON.parse(localStorage.getItem('dashboard.colunas')); if (Array.isArray(c) && c.length) S.colVisiveis = new Set(c); } catch (e) { }
+    const charts = {};
+    const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+    const brl2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+    const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+    const int = new Intl.NumberFormat('pt-BR');
+    const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+    const norm = s => String(s ?? '').trim().toUpperCase();
+    const semAcento = s => norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+    const grupoDe = status => { const s = semAcento(status); const g = STATUS_GRUPOS.find(g => g.status.includes(s)); return g ? g.id : null; };
+    const fmtData = s => s ? s.split('-').reverse().join('/') : '';
 
-  // ================= Carregamento =================
-  function carregar(forcar) {
-    $('loading').classList.remove('hidden');
-    google.script.run
-      .withSuccessHandler(receber)
-      .withFailureHandler(e => {
-        $('loading').classList.add('hidden');
-        $('error').classList.remove('hidden');
-        $('errorMsg').textContent = e.message || e;
-      })
-      .getDashboardData(!!forcar);
-  }
+    // ================= Carregamento =================
+    function carregar(forcar) {
+      $('loading').classList.remove('hidden');
+      google.script.run
+        .withSuccessHandler(receber)
+        .withFailureHandler(e => {
+          $('loading').classList.add('hidden');
+          $('error').classList.remove('hidden');
+          $('errorMsg').textContent = e.message || e;
+        })
+        .getDashboardData(!!forcar);
+    }
 
-  function receber(d) {
-    S.dados = d;
-    S.vendas = d.meses.flatMap(m => m.vendas);
-    // Colunas da tabela: Mês (aba) + todas as colunas reconhecidas da planilha
-    const cols = (d.colunas && d.colunas.length) ? d.colunas
-      : Object.keys(S.vendas[0] || {}).filter(k => k !== 'mes' && k !== 'linha').map(k => ({ campo: k, titulo: k }));
-    S.colunas = [{ k: 'mes', t: 'Mês' }].concat(cols.map(c => ({
-      k: c.campo, t: c.titulo, formula: !!c.formula,
-      num: (d.camposNumericos || []).includes(c.campo),
-      data: (d.camposData || []).includes(c.campo)
-    })));
-    montarMenuColunas();
-    // Grupo de status de cada proposta = o da 1ª linha dela que tem status preenchido
-    S.grupoProposta = new Map();
-    S.vendas.forEach(v => {
-      const k = chaveProposta(v);
-      if (!S.grupoProposta.has(k) && String(v.status || '').trim()) S.grupoProposta.set(k, grupoDe(v.status));
-    });
-    $('atualizado').textContent = `${int.format(qtdPropostas(S.vendas))} propostas · atualizado em ${new Date(d.atualizadoEm).toLocaleString('pt-BR')}`;
-    montarFiltros();
-    render();
-    $('loading').classList.add('hidden');
-    $('app').classList.remove('hidden');
-  }
+    function receber(d) {
+      S.dados = d;
+      S.vendas = d.meses.flatMap(m => m.vendas);
+      // Colunas da tabela: Mês (aba) + todas as colunas reconhecidas da planilha
+      const cols = (d.colunas && d.colunas.length) ? d.colunas
+        : Object.keys(S.vendas[0] || {}).filter(k => k !== 'mes' && k !== 'linha').map(k => ({ campo: k, titulo: k }));
+      S.colunas = [{ k: 'mes', t: 'Mês' }].concat(cols.map(c => ({
+        k: c.campo, t: c.titulo, formula: !!c.formula,
+        num: (d.camposNumericos || []).includes(c.campo),
+        data: (d.camposData || []).includes(c.campo)
+      })));
+      montarMenuColunas();
+      // Grupo de status de cada proposta = o da 1ª linha dela que tem status preenchido
+      S.grupoProposta = new Map();
+      S.vendas.forEach(v => {
+        const k = chaveProposta(v);
+        if (!S.grupoProposta.has(k) && String(v.status || '').trim()) S.grupoProposta.set(k, grupoDe(v.status));
+      });
+      $('atualizado').textContent = `${int.format(qtdPropostas(S.vendas))} propostas · atualizado em ${new Date(d.atualizadoEm).toLocaleString('pt-BR')}`;
+      montarFiltros();
+      render();
+      $('loading').classList.add('hidden');
+      $('app').classList.remove('hidden');
+    }
 
-  // ================= Filtros =================
-  function opcoes(f) {
-    if (f.id === 'mes') return S.dados.meses.filter(m => m.existe).map(m => [m.aba, NOMES_MES[m.aba] || m.aba]);
-    const set = new Map();
-    const lista = S.dados.listas[f.lista];
-    (lista ? lista.itens : []).forEach(v => set.set(norm(v), v.trim()));
-    S.vendas.forEach(v => { if (v[f.id]) set.set(norm(v[f.id]), String(v[f.id]).trim()); }); // valores digitados fora da lista
-    return [...set.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
-  }
+    // ================= Filtros =================
+    function opcoes(f) {
+      if (f.id === 'mes') return S.dados.meses.filter(m => m.existe).map(m => [m.aba, NOMES_MES[m.aba] || m.aba]);
+      const set = new Map();
+      const lista = S.dados.listas[f.lista];
+      (lista ? lista.itens : []).forEach(v => set.set(norm(v), v.trim()));
+      S.vendas.forEach(v => { if (v[f.id]) set.set(norm(v[f.id]), String(v[f.id]).trim()); }); // valores digitados fora da lista
+      return [...set.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    }
 
-  function montarFiltros() {
-    $('filtros').innerHTML = FILTROS.map(f => `
+    function montarFiltros() {
+      $('filtros').innerHTML = FILTROS.map(f => `
       <label class="text-xs font-medium text-gray-600">${f.label}
         <select data-f="${f.id}" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2 text-sm">
           <option value="">Todos</option>
@@ -443,72 +603,72 @@
       </label>`).join('') + `
       <button id="btnLimpar" class="h-[38px] px-3 text-sm font-medium rounded-lg text-gray-700 bg-gray-100 hover:bg-gray-200">Limpar filtros</button>`;
 
-    $('filtros').querySelectorAll('select').forEach(sel => {
-      sel.value = S.filtro[sel.dataset.f] || '';
-      sel.addEventListener('change', () => { S.filtro[sel.dataset.f] = sel.value; S.pag = 1; render(); });
-    });
-    $('btnLimpar').addEventListener('click', () => {
-      S.filtro = {}; S.grupoStatus = ''; S.busca = ''; $('busca').value = ''; S.pag = 1; montarFiltros(); render();
-    });
-  }
+      $('filtros').querySelectorAll('select').forEach(sel => {
+        sel.value = S.filtro[sel.dataset.f] || '';
+        sel.addEventListener('change', () => { S.filtro[sel.dataset.f] = sel.value; S.pag = 1; render(); });
+      });
+      $('btnLimpar').addEventListener('click', () => {
+        S.filtro = {}; S.grupoStatus = ''; S.busca = ''; $('busca').value = ''; S.pag = 1; montarFiltros(); render();
+      });
+    }
 
-  // opts.semMes / opts.semStatus: ignora esse filtro (usado nos cards de mês e de status)
-  function filtradas(opts = {}) {
-    return S.vendas.filter(v =>
-      (opts.semMes || !S.filtro.mes || v.mes === S.filtro.mes) &&
-      (opts.semStatus || !S.grupoStatus || grupoDaLinha(v) === S.grupoStatus) &&
-      FILTROS.every(f => f.id === 'mes' || !S.filtro[f.id] || norm(v[f.id]) === S.filtro[f.id]));
-  }
+    // opts.semMes / opts.semStatus: ignora esse filtro (usado nos cards de mês e de status)
+    function filtradas(opts = {}) {
+      return S.vendas.filter(v =>
+        (opts.semMes || !S.filtro.mes || v.mes === S.filtro.mes) &&
+        (opts.semStatus || !S.grupoStatus || grupoDaLinha(v) === S.grupoStatus) &&
+        FILTROS.every(f => f.id === 'mes' || !S.filtro[f.id] || norm(v[f.id]) === S.filtro[f.id]));
+    }
 
-  function selecionarMes(aba) {
-    S.filtro.mes = S.filtro.mes === aba ? '' : aba;
-    const sel = document.querySelector('select[data-f="mes"]');
-    if (sel) sel.value = S.filtro.mes;
-    S.pag = 1; render();
-  }
+    function selecionarMes(aba) {
+      S.filtro.mes = S.filtro.mes === aba ? '' : aba;
+      const sel = document.querySelector('select[data-f="mes"]');
+      if (sel) sel.value = S.filtro.mes;
+      S.pag = 1; render();
+    }
 
-  // Filtros que não são de mês: se algum estiver ativo, a meta (que é do time todo) fica só como referência
-  const temFiltroAlemDoMes = () => S.grupoStatus || FILTROS.some(f => f.id !== 'mes' && S.filtro[f.id]);
-  // RECORRENTE = SMS + SaaS + Cloud + Serv. recorrente (campos definidos em CONFIG.CAMPOS_RECORRENTE)
-  const recorrente = v => S.dados.camposRecorrente.reduce((s, k) => s + (Number(v[k]) || 0), 0);
-  const soma = (arr, fn) => arr.reduce((s, x) => s + fn(x), 0);
-  // Uma proposta pode ter várias linhas na planilha: as contagens usam o NÚMERO da proposta (sem repetir).
-  // Linha sem número de proposta conta como uma proposta sozinha.
-  const chaveProposta = v => norm(v.proposta) || `#${v.mes}:${v.linha}`;
-  const qtdPropostas = arr => new Set(arr.map(chaveProposta)).size;
-  // Grupo de status usado nos cards e no filtro por card (ver STATUS_PROPOSTA).
-  // No modo 'primeira', todas as linhas da proposta seguem o status da 1ª, então o card e a tabela batem.
-  const grupoDaLinha = v => STATUS_PROPOSTA === 'primeira'
-    ? (S.grupoProposta.get(chaveProposta(v)) ?? null)
-    : grupoDe(v.status);
+    // Filtros que não são de mês: se algum estiver ativo, a meta (que é do time todo) fica só como referência
+    const temFiltroAlemDoMes = () => S.grupoStatus || FILTROS.some(f => f.id !== 'mes' && S.filtro[f.id]);
+    // RECORRENTE = SMS + SaaS + Cloud + Serv. recorrente (campos definidos em CONFIG.CAMPOS_RECORRENTE)
+    const recorrente = v => S.dados.camposRecorrente.reduce((s, k) => s + (Number(v[k]) || 0), 0);
+    const soma = (arr, fn) => arr.reduce((s, x) => s + fn(x), 0);
+    // Uma proposta pode ter várias linhas na planilha: as contagens usam o NÚMERO da proposta (sem repetir).
+    // Linha sem número de proposta conta como uma proposta sozinha.
+    const chaveProposta = v => norm(v.proposta) || `#${v.mes}:${v.linha}`;
+    const qtdPropostas = arr => new Set(arr.map(chaveProposta)).size;
+    // Grupo de status usado nos cards e no filtro por card (ver STATUS_PROPOSTA).
+    // No modo 'primeira', todas as linhas da proposta seguem o status da 1ª, então o card e a tabela batem.
+    const grupoDaLinha = v => STATUS_PROPOSTA === 'primeira'
+      ? (S.grupoProposta.get(chaveProposta(v)) ?? null)
+      : grupoDe(v.status);
 
-  // ================= Render =================
-  function render() {
-    const vendas = filtradas();
-    const anoTodo = filtradas({ semMes: true });   // para os cards e o gráfico mensal
-    renderKpis(vendas);
-    renderReceitas(vendas);
-    renderStatus(filtradas({ semStatus: true }));
-    renderMeses(anoTodo);
-    renderAcumulado(anoTodo);
-    renderParados(filtradas({ semMes: true, semStatus: true }));   // a espera não depende do mês filtrado
-    renderConversao(filtradas({ semStatus: true }));
-    barras('chEsn', agrupar(vendas, 'esn', v => v.saastizado), true);
-    barras('chSegmento', agrupar(vendas, 'segmento', v => v.saastizado), true);
-    barras('chGsn', agrupar(vendas, 'gsn', v => v.saastizado), true);
-    barras('chTipos', TIPOS.map(x => [x.t, soma(vendas, v => v[x.k] || 0)]), true, false, TIPOS.map(x => cor(x.cor)));
-    renderTabela(vendas);
-  }
+    // ================= Render =================
+    function render() {
+      const vendas = filtradas();
+      const anoTodo = filtradas({ semMes: true });   // para os cards e o gráfico mensal
+      renderKpis(vendas);
+      renderReceitas(vendas);
+      renderStatus(filtradas({ semStatus: true }));
+      renderMeses(anoTodo);
+      renderAcumulado(anoTodo);
+      renderParados(filtradas({ semMes: true, semStatus: true }));   // a espera não depende do mês filtrado
+      renderConversao(filtradas({ semStatus: true }));
+      barras('chEsn', agrupar(vendas, 'esn', v => v.saastizado), true);
+      barras('chSegmento', agrupar(vendas, 'segmento', v => v.saastizado), true);
+      barras('chGsn', agrupar(vendas, 'gsn', v => v.saastizado), true);
+      barras('chTipos', TIPOS.map(x => [x.t, soma(vendas, v => v[x.k] || 0)]), true, false, TIPOS.map(x => cor(x.cor)));
+      renderTabela(vendas);
+    }
 
-  function renderKpis(vendas) {
-    const mesesSel = S.dados.meses.filter(m => m.existe && (!S.filtro.mes || m.aba === S.filtro.mes));
-    const meta = soma(mesesSel, m => m.meta || 0);
-    const real = soma(vendas, recorrente);
-    const ating = meta ? real / meta : 0;
-    const clientes = new Set(vendas.map(v => v.codCliente || v.razaoSocial)).size;
-    const obsMeta = temFiltroAlemDoMes() ? 'Meta total do time (filtros não se aplicam à meta)' : `Meta ${brl.format(meta)}`;
+    function renderKpis(vendas) {
+      const mesesSel = S.dados.meses.filter(m => m.existe && (!S.filtro.mes || m.aba === S.filtro.mes));
+      const meta = soma(mesesSel, m => m.meta || 0);
+      const real = soma(vendas, recorrente);
+      const ating = meta ? real / meta : 0;
+      const clientes = new Set(vendas.map(v => v.codCliente || v.razaoSocial)).size;
+      const obsMeta = temFiltroAlemDoMes() ? 'Meta total do time (filtros não se aplicam à meta)' : `Meta ${brl.format(meta)}`;
 
-    const tile = (icone, rot, valor, extra = '') => `
+      const tile = (icone, rot, valor, extra = '') => `
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
         <p class="flex items-center gap-2 text-sm font-semibold text-gray-600">
           <span class="material-symbols-outlined text-blue-600" aria-hidden="true">${icone}</span>${rot}
@@ -517,8 +677,8 @@
         ${extra}
       </div>`;
 
-    // Recorrente x meta: o card de destaque do painel (o único com cor cheia)
-    const hero = `
+      // Recorrente x meta: o card de destaque do painel (o único com cor cheia)
+      const hero = `
       <div class="hero rounded-2xl p-5 shadow-lg shadow-blue-600/20">
         <p class="flex items-center gap-2 text-sm font-semibold text-white/85">
           <span class="material-symbols-outlined" aria-hidden="true">autorenew</span>Recorrente
@@ -532,20 +692,20 @@
         <p class="mt-1 text-xs text-white/70">SMS + SaaS + Cloud + Serv. recorrente</p>
       </div>`;
 
-    $('kpis').innerHTML = hero +
-      tile('trending_up', 'SaaStizado', brl.format(soma(vendas, v => v.saastizado || 0)),
-        `<p class="mt-2 text-xs text-gray-500">CDU ÷ 21,82 + Recorrente</p>`) +
-      // Número principal = clientes (sem repetir); o total de propostas fica na observação
-      tile('description', 'Propostas por cliente', int.format(clientes),
-        `<p class="mt-2 text-xs text-gray-500">${int.format(qtdPropostas(vendas))} propostas no total · ${int.format(vendas.length)} linhas</p>`);
-  }
+      $('kpis').innerHTML = hero +
+        tile('trending_up', 'SaaStizado', brl.format(soma(vendas, v => v.saastizado || 0)),
+          `<p class="mt-2 text-xs text-gray-500">CDU ÷ 21,82 + Recorrente</p>`) +
+        // Número principal = clientes (sem repetir); o total de propostas fica na observação
+        tile('description', 'Propostas por cliente', int.format(clientes),
+          `<p class="mt-2 text-xs text-gray-500">${int.format(qtdPropostas(vendas))} propostas no total · ${int.format(vendas.length)} linhas</p>`);
+    }
 
-  // ---------- Linhas de receita (CDU, SaaS, SMS) ----------
-  function renderReceitas(vendas) {
-    $('receitas').innerHTML = RECEITAS.map(({ k, t, cor: c, icone }) => {
-      const total = soma(vendas, v => v[k] || 0);
-      const qtd = qtdPropostas(vendas.filter(v => (v[k] || 0) > 0));
-      return `
+    // ---------- Linhas de receita (CDU, SaaS, SMS) ----------
+    function renderReceitas(vendas) {
+      $('receitas').innerHTML = RECEITAS.map(({ k, t, cor: c, icone }) => {
+        const total = soma(vendas, v => v[k] || 0);
+        const qtd = qtdPropostas(vendas.filter(v => (v[k] || 0) > 0));
+        return `
         <div class="bg-surface border border-gray-200 rounded-2xl p-5 flex items-start gap-4">
           <span class="chip shrink-0" style="--c: var(--${c})" aria-hidden="true">
             <span class="material-symbols-outlined">${icone}</span>
@@ -556,59 +716,59 @@
             <p class="mt-1 text-xs text-gray-500">${int.format(qtd)} propostas com ${t}</p>
           </div>
         </div>`;
-    }).join('');
-  }
+      }).join('');
+    }
 
-  // ---------- Contratos por status ----------
-  function renderStatus(vendas) {
-    $('status').innerHTML = STATUS_GRUPOS.map(g => {
-      const qtd = qtdPropostas(vendas.filter(v => grupoDaLinha(v) === g.id));
-      const ativo = S.grupoStatus === g.id;
-      return `
+    // ---------- Contratos por status ----------
+    function renderStatus(vendas) {
+      $('status').innerHTML = STATUS_GRUPOS.map(g => {
+        const qtd = qtdPropostas(vendas.filter(v => grupoDaLinha(v) === g.id));
+        const ativo = S.grupoStatus === g.id;
+        return `
         <button data-g="${g.id}" aria-pressed="${ativo}" title="${esc(g.status.join(', '))}" class="text-left rounded-2xl border p-4 transition-colors
           ${ativo ? 'border-blue-500 ring-2 ring-blue-200 bg-blue-50' : 'border-gray-200 bg-surface hover:border-blue-300'}
           ${S.grupoStatus && !ativo ? 'opacity-50' : ''}">
           <p class="text-sm font-semibold ${ativo ? 'text-blue-700' : 'text-gray-600'}">${g.titulo}</p>
           <p class="mt-1 text-2xl font-extrabold tabular-nums">${int.format(qtd)}</p>
         </button>`;
-    }).join('');
-    $('status').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-      S.grupoStatus = S.grupoStatus === b.dataset.g ? '' : b.dataset.g;
-      S.pag = 1; render();
-    }));
-  }
+      }).join('');
+      $('status').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        S.grupoStatus = S.grupoStatus === b.dataset.g ? '' : b.dataset.g;
+        S.pag = 1; render();
+      }));
+    }
 
-  // ---------- Propostas aguardando análise (há quanto tempo) ----------
-  // Conta por proposta (não por linha), a partir da DATA CHEGADA mais antiga das linhas dela.
-  const FAIXAS_ESPERA = [
-    { de: 0,  ate: 7,        t: 'Até 7 dias' },
-    { de: 8,  ate: 15,       t: '8 a 15 dias' },
-    { de: 16, ate: 30,       t: '16 a 30 dias', alerta: 'text-amber-700' },
-    { de: 31, ate: Infinity, t: 'Mais de 30',   alerta: 'text-red-700' }
-  ];
-  const dataLocal = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+    // ---------- Propostas aguardando análise (há quanto tempo) ----------
+    // Conta por proposta (não por linha), a partir da DATA CHEGADA mais antiga das linhas dela.
+    const FAIXAS_ESPERA = [
+      { de: 0, ate: 7, t: 'Até 7 dias' },
+      { de: 8, ate: 15, t: '8 a 15 dias' },
+      { de: 16, ate: 30, t: '16 a 30 dias', alerta: 'text-amber-700' },
+      { de: 31, ate: Infinity, t: 'Mais de 30', alerta: 'text-red-700' }
+    ];
+    const dataLocal = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
 
-  function renderParados(base) {
-    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-    const porProposta = new Map();
-    base.filter(v => grupoDaLinha(v) === 'aguardando').forEach(v => {
-      const k = chaveProposta(v), d = dataLocal(v.dataChegada);
-      const p = porProposta.get(k) || { v, chegada: null };
-      if (d && (!p.chegada || d < p.chegada)) { p.chegada = d; p.v = v; }
-      porProposta.set(k, p);
-    });
-    const todas = [...porProposta.values()].map(p => ({ ...p, dias: p.chegada ? Math.max(0, Math.round((hoje - p.chegada) / 864e5)) : null }));
-    const comData = todas.filter(p => p.dias !== null).sort((a, b) => b.dias - a.dias);
-    const semData = todas.length - comData.length;
-    S.parados = comData.slice(0, 5);
+    function renderParados(base) {
+      const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+      const porProposta = new Map();
+      base.filter(v => grupoDaLinha(v) === 'aguardando').forEach(v => {
+        const k = chaveProposta(v), d = dataLocal(v.dataChegada);
+        const p = porProposta.get(k) || { v, chegada: null };
+        if (d && (!p.chegada || d < p.chegada)) { p.chegada = d; p.v = v; }
+        porProposta.set(k, p);
+      });
+      const todas = [...porProposta.values()].map(p => ({ ...p, dias: p.chegada ? Math.max(0, Math.round((hoje - p.chegada) / 864e5)) : null }));
+      const comData = todas.filter(p => p.dias !== null).sort((a, b) => b.dias - a.dias);
+      const semData = todas.length - comData.length;
+      S.parados = comData.slice(0, 5);
 
-    const faixas = FAIXAS_ESPERA.map(f => `
+      const faixas = FAIXAS_ESPERA.map(f => `
       <div class="rounded-xl bg-gray-50 px-2 py-2.5 text-center">
         <p class="text-xl font-extrabold tabular-nums ${f.alerta || ''}">${int.format(comData.filter(p => p.dias >= f.de && p.dias <= f.ate).length)}</p>
         <p class="mt-0.5 text-[11px] leading-tight text-gray-500">${f.t}</p>
       </div>`).join('');
 
-    const antigas = S.parados.map((p, i) => `
+      const antigas = S.parados.map((p, i) => `
       <li>
         <button type="button" data-parado="${i}" title="Abrir para editar"
           class="w-full flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-left hover:bg-gray-50">
@@ -620,7 +780,7 @@
         </button>
       </li>`).join('');
 
-    $('parados').innerHTML = `
+      $('parados').innerHTML = `
       <div class="flex items-baseline justify-between gap-2">
         <h2 class="text-base font-bold text-gray-900">Aguardando análise</h2>
         <span class="text-sm font-semibold text-gray-600 tabular-nums">${int.format(todas.length)} propostas</span>
@@ -631,232 +791,254 @@
         ${semData ? `<p class="mt-2 text-xs text-gray-500">${int.format(semData)} sem data de chegada</p>` : ''}
         ${antigas ? `<h3 class="mt-4 mb-1 text-sm font-semibold text-gray-700">Esperando há mais tempo</h3><ul class="-mx-2">${antigas}</ul>` : ''}
         <button type="button" id="btnVerParados" class="mt-auto pt-3 self-start text-sm font-semibold text-blue-700 hover:underline">Ver todas na tabela</button>`
-      : `<p class="mt-6 text-sm text-gray-500">Nenhuma proposta aguardando análise com os filtros atuais.</p>`}`;
+          : `<p class="mt-6 text-sm text-gray-500">Nenhuma proposta aguardando análise com os filtros atuais.</p>`}`;
 
-    $('parados').querySelectorAll('[data-parado]').forEach(b =>
-      b.addEventListener('click', () => abrirEdicao(S.parados[Number(b.dataset.parado)].v)));
-    const ver = $('btnVerParados');
-    if (ver) ver.addEventListener('click', () => {
-      S.grupoStatus = 'aguardando'; S.sortK = 'dataChegada'; S.sortDir = 1; S.pag = 1;   // mais antigas primeiro
-      render();
-      $('secTabela').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    });
-  }
-
-  // ---------- Acumulado do ano + projeção ----------
-  // Projeção = média mensal até o mês atual × meses do ano (considera que a planilha é do ano corrente).
-  function renderAcumulado(anoTodo) {
-    const meses = S.dados.meses.filter(m => m.existe);
-    if (!meses.length) return;
-    const acumular = arr => arr.reduce((a, x, i) => { a.push((i ? a[i - 1] : 0) + x); return a; }, []);
-    const real = acumular(meses.map(m => soma(anoTodo.filter(v => v.mes === m.aba), recorrente)));
-    const metaAc = acumular(meses.map(m => m.meta || 0));
-
-    const idxHoje = meses.findIndex(m => m.aba === MESES[new Date().getMonth()]);
-    const ate = idxHoje >= 0 ? idxHoje : meses.length - 1;        // último mês já começado
-    const media = real[ate] / (ate + 1);
-    const projFinal = real[ate] + media * (meses.length - 1 - ate);
-    const metaAno = metaAc[metaAc.length - 1] || 0;
-
-    $('projecao').innerHTML =
-      `No ritmo atual (média de ${esc(brl.format(media))} por mês), o ano fecha em cerca de ` +
-      `<b class="text-gray-900">${esc(brl.format(projFinal))}</b>` +
-      (metaAno ? `, ou <b class="text-gray-900">${pct.format(projFinal / metaAno)}</b> da meta anual de ${esc(brl.format(metaAno))}.` : '.') +
-      (temFiltroAlemDoMes() ? ' Com filtros ativos, a meta continua sendo a do time todo.' : '');
-
-    const o = opcoesBase(false, true);
-    o.plugins.tooltip.filter = it => it.parsed.y !== null && !(it.datasetIndex === 1 && it.dataIndex === ate);
-    o.interaction = { mode: 'index', intersect: false };
-    desenhar('chAcumulado', {
-      type: 'line',
-      data: {
-        labels: meses.map(m => m.aba),
-        datasets: [
-          { label: 'Realizado', data: real.map((v, i) => i <= ate ? v : null),
-            borderColor: cor('accent'), backgroundColor: cor('accent', 0.12), fill: 'origin', tension: 0.3,
-            borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: cor('accent') },
-          { label: 'Projeção', data: real.map((v, i) => i < ate ? null : real[ate] + media * (i - ate)),
-            borderColor: cor('accent'), borderDash: [6, 5], borderWidth: 2, pointRadius: 0, fill: false },
-          { label: 'Meta', data: metaAc,
-            borderColor: cor('gray-400'), borderDash: [2, 4], borderWidth: 2, pointRadius: 0, fill: false }
-        ]
-      },
-      options: o
-    });
-  }
-
-  // ---------- Conversão por ESN / segmento ----------
-  // Cada proposta conta uma vez, com o status dela (ver STATUS_PROPOSTA).
-  S.convPor = 'esn';
-  function renderConversao(base) {
-    const porProposta = new Map();
-    base.forEach(v => {
-      const k = chaveProposta(v);
-      if (!porProposta.has(k)) porProposta.set(k, { quem: String(v[S.convPor] || '').trim() || '(sem preenchimento)', g: grupoDaLinha(v) });
-    });
-    const grupos = new Map(), geral = { contrato: 0, andamento: 0, reprovado: 0 };
-    porProposta.forEach(({ quem, g }) => {
-      const tipo = g === 'contrato' ? 'contrato' : g === 'reprovado' ? 'reprovado' : 'andamento';
-      const t = grupos.get(quem) || { contrato: 0, andamento: 0, reprovado: 0 };
-      t[tipo]++; geral[tipo]++;
-      grupos.set(quem, t);
-    });
-    const total = t => t.contrato + t.andamento + t.reprovado;
-    let linhas = [...grupos.entries()].sort((a, b) => total(b[1]) - total(a[1]));
-    if (linhas.length > 10) {
-      const outros = { contrato: 0, andamento: 0, reprovado: 0 };
-      linhas.slice(9).forEach(([, t]) => { outros.contrato += t.contrato; outros.andamento += t.andamento; outros.reprovado += t.reprovado; });
-      linhas = linhas.slice(0, 9).concat([['Outros', outros]]);
-    }
-
-    const n = total(geral), decididas = geral.contrato + geral.reprovado;
-    $('convResumo').innerHTML = n
-      ? `<b class="text-gray-900">${pct.format(geral.contrato / n)}</b> das ${int.format(n)} propostas viraram contrato e ` +
-        `<b class="text-gray-900">${pct.format(geral.reprovado / n)}</b> foram reprovadas.` +
-        (decididas ? ` Entre as já decididas, ${pct.format(geral.contrato / decididas)} foram aprovadas.` : '')
-      : 'Nenhuma proposta com os filtros atuais.';
-    $('convPor').querySelectorAll('button').forEach(b => {
-      const ativo = b.dataset.por === S.convPor;
-      b.setAttribute('aria-pressed', ativo);
-      b.className = `px-3 py-1.5 rounded-md ${ativo ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`;
-    });
-
-    const serie = (rotulo, chave, c) => ({
-      label: rotulo, backgroundColor: cor(c), borderRadius: 4, borderSkipped: false, maxBarThickness: 22,
-      data: linhas.map(([, t]) => total(t) ? t[chave] / total(t) * 100 : 0),
-      qtd: linhas.map(([, t]) => t[chave])
-    });
-    const o = opcoesBase(true, false);
-    o.scales.x.stacked = o.scales.y.stacked = true;
-    o.scales.x.max = 100;
-    o.scales.x.ticks.callback = v => v + '%';
-    o.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${c.parsed.x.toFixed(0)}% (${int.format(c.dataset.qtd[c.dataIndex])} propostas)`;
-    desenhar('chConversao', {
-      type: 'bar',
-      data: { labels: linhas.map(([q]) => q),
-              datasets: [serie('Contrato gerado', 'contrato', 'ok'), serie('Em andamento', 'andamento', 'meta'), serie('Reprovada', 'reprovado', 'perigo')] },
-      options: o
-    });
-  }
-
-  function agrupar(vendas, campo, fn) {
-    const g = new Map();
-    vendas.forEach(v => {
-      const k = String(v[campo] || '').trim() || '(sem preenchimento)';
-      g.set(k, (g.get(k) || 0) + fn(v));
-    });
-    let e = [...g.entries()].sort((a, b) => b[1] - a[1]);
-    if (e.length > 10) e = e.slice(0, 9).concat([['Outros', e.slice(9).reduce((s, x) => s + x[1], 0)]]);
-    return e;
-  }
-
-  // ---------- Opções base dos gráficos (um eixo, grade discreta, tooltip) ----------
-  function opcoesBase(horizontal, moeda) {
-    const fmt = v => moeda ? brl2.format(v) : int.format(v);
-    const eixoValor = { beginAtZero: true, grid: { color: cor('grade') }, border: { display: false },
-                        ticks: { color: cor('gray-500'), callback: v => moeda ? 'R$ ' + compacto.format(v) : int.format(v) } };
-    const eixoCat = { grid: { display: false }, border: { color: cor('gray-200') },
-                      ticks: { color: cor('gray-700'), callback: function (v) { const l = this.getLabelForValue(v); return l.length > 22 ? l.slice(0, 21) + '…' : l; } } };
-    return {
-      responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? 'y' : 'x',
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: { backgroundColor: 'rgb(25,27,42)', titleColor: '#fff', bodyColor: '#fff', padding: 10, cornerRadius: 10,
-                   borderColor: 'rgba(255,255,255,.12)', borderWidth: 1,
-                   callbacks: { label: c => `${c.dataset.label ? c.dataset.label + ': ' : ''}${fmt(c.parsed[horizontal ? 'x' : 'y'])}` } }
-      },
-      scales: horizontal ? { x: eixoValor, y: eixoCat } : { x: eixoCat, y: eixoValor }
-    };
-  }
-
-  function desenhar(id, config) {
-    if (charts[id]) { charts[id].data = config.data; charts[id].options = config.options; charts[id].update(); }
-    else charts[id] = new Chart($(id), config);
-  }
-
-  /** Barras horizontais. `cores`: uma cor por barra (opcional; padrão = cor de destaque). */
-  function barras(id, entradas, moeda = true, ordenar = true, cores = null) {
-    if (!ordenar) entradas = entradas.slice();
-    desenhar(id, {
-      type: 'bar',
-      data: { labels: entradas.map(e => e[0]),
-              datasets: [{ data: entradas.map(e => e[1]),
-                           backgroundColor: cores || cor('accent'), hoverBackgroundColor: cores || cor('accent-forte'),
-                           borderRadius: 6, borderSkipped: 'start', maxBarThickness: 22 }] },
-      options: opcoesBase(true, moeda)
-    });
-  }
-
-  function renderMeses(anoTodo) {
-    const meses = S.dados.meses.filter(m => m.existe);
-    const real = meses.map(m => soma(anoTodo.filter(v => v.mes === m.aba), recorrente));
-    const metas = meses.map(m => m.meta || 0);
-    const sel = S.filtro.mes;
-    const alpha = (nome, i) => cor(nome, (sel && meses[i].aba !== sel) ? 0.35 : 1);   // apaga os outros meses
-    $('subMeses').textContent = (temFiltroAlemDoMes()
-      ? 'Recorrente filtrado · a meta é do time todo'
-      : 'Recorrente = SMS + SaaS + Cloud + Serv. rec.') + ' · clique em uma barra para filtrar o mês';
-
-    const o = opcoesBase(false, true);
-    o.onClick = (evt, els) => { if (els.length) selecionarMes(meses[els[0].index].aba); };
-    o.onHover = (evt, els) => { evt.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
-    const corSel = cor('blue-700'), corTick = cor('gray-700');
-    o.scales.x.ticks.color = ctx => meses[ctx.index] && meses[ctx.index].aba === sel ? corSel : corTick;
-    o.scales.x.ticks.font = ctx => ({ weight: meses[ctx.index] && meses[ctx.index].aba === sel ? 'bold' : 'normal' });
-    o.plugins.tooltip.callbacks.afterBody = items => {
-      const i = items[0].dataIndex;
-      return metas[i] ? `Atingimento: ${pct.format(real[i] / metas[i])}${real[i] >= metas[i] ? ' ✓' : ''}` : '';
-    };
-
-    desenhar('chMeses', {
-      type: 'bar',
-      data: {
-        labels: meses.map(m => m.aba),
-        datasets: [
-          { label: 'Meta', data: metas,
-            backgroundColor: metas.map((_, i) => alpha('meta', i)),
-            borderRadius: 6, borderSkipped: 'start', maxBarThickness: 28, categoryPercentage: 0.7, barPercentage: 0.9 },
-          { label: 'Recorrente', data: real,
-            backgroundColor: real.map((r, i) => alpha(metas[i] && r >= metas[i] ? 'ok' : 'accent', i)),
-            hoverBackgroundColor: real.map((r, i) => cor(metas[i] && r >= metas[i] ? 'ok' : 'accent-forte')),
-            borderRadius: 6, borderSkipped: 'start', maxBarThickness: 28, categoryPercentage: 0.7, barPercentage: 0.9 }
-        ]
-      },
-      options: o
-    });
-  }
-
-  // ================= Tabela =================
-  function renderTabela(vendas) {
-    const q = S.busca.trim().toLowerCase();
-    let lista = q ? vendas.filter(v => Object.values(v).some(x => String(x).toLowerCase().includes(q))) : vendas.slice();
-
-    if (S.sortK) {
-      const k = S.sortK, d = S.sortDir, col = S.colunas.find(c => c.k === k);
-      const ordemMes = MESES;
-      lista.sort((a, b) => {
-        if (k === 'mes') return (ordemMes.indexOf(a.mes) - ordemMes.indexOf(b.mes)) * d;
-        if (col && col.num) return ((a[k] || 0) - (b[k] || 0)) * d;
-        return String(a[k] || '').localeCompare(String(b[k] || ''), 'pt-BR', { numeric: true }) * d;
+      $('parados').querySelectorAll('[data-parado]').forEach(b =>
+        b.addEventListener('click', () => abrirEdicao(S.parados[Number(b.dataset.parado)].v)));
+      const ver = $('btnVerParados');
+      if (ver) ver.addEventListener('click', () => {
+        S.grupoStatus = 'aguardando'; S.sortK = 'dataChegada'; S.sortDir = 1; S.pag = 1;   // mais antigas primeiro
+        render();
+        $('secTabela').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       });
     }
-    S.lista = lista;
 
-    // Se o valor por página for maior que o total, cabe tudo em uma página só
-    const porPag = S.porPagina;
-    const pags = Math.max(1, Math.ceil(lista.length / porPag));
-    S.pag = Math.min(S.pag, pags);
-    const ini = (S.pag - 1) * porPag;
+    // ---------- Acumulado do ano + projeção ----------
+    // Projeção = média mensal até o mês atual × meses do ano (considera que a planilha é do ano corrente).
+    function renderAcumulado(anoTodo) {
+      const meses = S.dados.meses.filter(m => m.existe);
+      if (!meses.length) return;
+      const acumular = arr => arr.reduce((a, x, i) => { a.push((i ? a[i - 1] : 0) + x); return a; }, []);
+      const real = acumular(meses.map(m => soma(anoTodo.filter(v => v.mes === m.aba), recorrente)));
+      const metaAc = acumular(meses.map(m => m.meta || 0));
 
-    const cols = colunasVisiveis();
-    $('thead').innerHTML = cols.map(c => {
-      const seta = S.sortK === c.k ? (S.sortDir > 0 ? ' ▲' : ' ▼') : '';
-      return `<th data-k="${esc(c.k)}" class="px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''}">${esc(c.t)}${seta}</th>`;
-    }).join('');
+      const idxHoje = meses.findIndex(m => m.aba === MESES[new Date().getMonth()]);
+      const ate = idxHoje >= 0 ? idxHoje : meses.length - 1;        // último mês já começado
+      const media = real[ate] / (ate + 1);
+      const projFinal = real[ate] + media * (meses.length - 1 - ate);
+      const metaAno = metaAc[metaAc.length - 1] || 0;
 
-    // data-i = posição em S.lista (usada no duplo clique para abrir a edição)
-    $('tbody').innerHTML = lista.length ? lista.slice(ini, ini + porPag).map((v, i) => `
+      $('projecao').innerHTML =
+        `No ritmo atual (média de ${esc(brl.format(media))} por mês), o ano fecha em cerca de ` +
+        `<b class="text-gray-900">${esc(brl.format(projFinal))}</b>` +
+        (metaAno ? `, ou <b class="text-gray-900">${pct.format(projFinal / metaAno)}</b> da meta anual de ${esc(brl.format(metaAno))}.` : '.') +
+        (temFiltroAlemDoMes() ? ' Com filtros ativos, a meta continua sendo a do time todo.' : '');
+
+      const o = opcoesBase(false, true);
+      o.plugins.tooltip.filter = it => it.parsed.y !== null && !(it.datasetIndex === 1 && it.dataIndex === ate);
+      o.interaction = { mode: 'index', intersect: false };
+      desenhar('chAcumulado', {
+        type: 'line',
+        data: {
+          labels: meses.map(m => m.aba),
+          datasets: [
+            {
+              label: 'Realizado', data: real.map((v, i) => i <= ate ? v : null),
+              borderColor: cor('accent'), backgroundColor: cor('accent', 0.12), fill: 'origin', tension: 0.3,
+              borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: cor('accent')
+            },
+            {
+              label: 'Projeção', data: real.map((v, i) => i < ate ? null : real[ate] + media * (i - ate)),
+              borderColor: cor('accent'), borderDash: [6, 5], borderWidth: 2, pointRadius: 0, fill: false
+            },
+            {
+              label: 'Meta', data: metaAc,
+              borderColor: cor('gray-400'), borderDash: [2, 4], borderWidth: 2, pointRadius: 0, fill: false
+            }
+          ]
+        },
+        options: o
+      });
+    }
+
+    // ---------- Conversão por ESN / segmento ----------
+    // Cada proposta conta uma vez, com o status dela (ver STATUS_PROPOSTA).
+    S.convPor = 'esn';
+    function renderConversao(base) {
+      const porProposta = new Map();
+      base.forEach(v => {
+        const k = chaveProposta(v);
+        if (!porProposta.has(k)) porProposta.set(k, { quem: String(v[S.convPor] || '').trim() || '(sem preenchimento)', g: grupoDaLinha(v) });
+      });
+      const grupos = new Map(), geral = { contrato: 0, andamento: 0, reprovado: 0 };
+      porProposta.forEach(({ quem, g }) => {
+        const tipo = g === 'contrato' ? 'contrato' : g === 'reprovado' ? 'reprovado' : 'andamento';
+        const t = grupos.get(quem) || { contrato: 0, andamento: 0, reprovado: 0 };
+        t[tipo]++; geral[tipo]++;
+        grupos.set(quem, t);
+      });
+      const total = t => t.contrato + t.andamento + t.reprovado;
+      let linhas = [...grupos.entries()].sort((a, b) => total(b[1]) - total(a[1]));
+      if (linhas.length > 10) {
+        const outros = { contrato: 0, andamento: 0, reprovado: 0 };
+        linhas.slice(9).forEach(([, t]) => { outros.contrato += t.contrato; outros.andamento += t.andamento; outros.reprovado += t.reprovado; });
+        linhas = linhas.slice(0, 9).concat([['Outros', outros]]);
+      }
+
+      const n = total(geral), decididas = geral.contrato + geral.reprovado;
+      $('convResumo').innerHTML = n
+        ? `<b class="text-gray-900">${pct.format(geral.contrato / n)}</b> das ${int.format(n)} propostas viraram contrato e ` +
+        `<b class="text-gray-900">${pct.format(geral.reprovado / n)}</b> foram reprovadas.` +
+        (decididas ? ` Entre as já decididas, ${pct.format(geral.contrato / decididas)} foram aprovadas.` : '')
+        : 'Nenhuma proposta com os filtros atuais.';
+      $('convPor').querySelectorAll('button').forEach(b => {
+        const ativo = b.dataset.por === S.convPor;
+        b.setAttribute('aria-pressed', ativo);
+        b.className = `px-3 py-1.5 rounded-md ${ativo ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`;
+      });
+
+      const serie = (rotulo, chave, c) => ({
+        label: rotulo, backgroundColor: cor(c), borderRadius: 4, borderSkipped: false, maxBarThickness: 22,
+        data: linhas.map(([, t]) => total(t) ? t[chave] / total(t) * 100 : 0),
+        qtd: linhas.map(([, t]) => t[chave])
+      });
+      const o = opcoesBase(true, false);
+      o.scales.x.stacked = o.scales.y.stacked = true;
+      o.scales.x.max = 100;
+      o.scales.x.ticks.callback = v => v + '%';
+      o.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${c.parsed.x.toFixed(0)}% (${int.format(c.dataset.qtd[c.dataIndex])} propostas)`;
+      desenhar('chConversao', {
+        type: 'bar',
+        data: {
+          labels: linhas.map(([q]) => q),
+          datasets: [serie('Contrato gerado', 'contrato', 'ok'), serie('Em andamento', 'andamento', 'meta'), serie('Reprovada', 'reprovado', 'perigo')]
+        },
+        options: o
+      });
+    }
+
+    function agrupar(vendas, campo, fn) {
+      const g = new Map();
+      vendas.forEach(v => {
+        const k = String(v[campo] || '').trim() || '(sem preenchimento)';
+        g.set(k, (g.get(k) || 0) + fn(v));
+      });
+      let e = [...g.entries()].sort((a, b) => b[1] - a[1]);
+      if (e.length > 10) e = e.slice(0, 9).concat([['Outros', e.slice(9).reduce((s, x) => s + x[1], 0)]]);
+      return e;
+    }
+
+    // ---------- Opções base dos gráficos (um eixo, grade discreta, tooltip) ----------
+    function opcoesBase(horizontal, moeda) {
+      const fmt = v => moeda ? brl2.format(v) : int.format(v);
+      const eixoValor = {
+        beginAtZero: true, grid: { color: cor('grade') }, border: { display: false },
+        ticks: { color: cor('gray-500'), callback: v => moeda ? 'R$ ' + compacto.format(v) : int.format(v) }
+      };
+      const eixoCat = {
+        grid: { display: false }, border: { color: cor('gray-200') },
+        ticks: { color: cor('gray-700'), callback: function (v) { const l = this.getLabelForValue(v); return l.length > 22 ? l.slice(0, 21) + '…' : l; } }
+      };
+      return {
+        responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? 'y' : 'x',
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgb(25,27,42)', titleColor: '#fff', bodyColor: '#fff', padding: 10, cornerRadius: 10,
+            borderColor: 'rgba(255,255,255,.12)', borderWidth: 1,
+            callbacks: { label: c => `${c.dataset.label ? c.dataset.label + ': ' : ''}${fmt(c.parsed[horizontal ? 'x' : 'y'])}` }
+          }
+        },
+        scales: horizontal ? { x: eixoValor, y: eixoCat } : { x: eixoCat, y: eixoValor }
+      };
+    }
+
+    function desenhar(id, config) {
+      if (charts[id]) { charts[id].data = config.data; charts[id].options = config.options; charts[id].update(); }
+      else charts[id] = new Chart($(id), config);
+    }
+
+    /** Barras horizontais. `cores`: uma cor por barra (opcional; padrão = cor de destaque). */
+    function barras(id, entradas, moeda = true, ordenar = true, cores = null) {
+      if (!ordenar) entradas = entradas.slice();
+      desenhar(id, {
+        type: 'bar',
+        data: {
+          labels: entradas.map(e => e[0]),
+          datasets: [{
+            data: entradas.map(e => e[1]),
+            backgroundColor: cores || cor('accent'), hoverBackgroundColor: cores || cor('accent-forte'),
+            borderRadius: 6, borderSkipped: 'start', maxBarThickness: 22
+          }]
+        },
+        options: opcoesBase(true, moeda)
+      });
+    }
+
+    function renderMeses(anoTodo) {
+      const meses = S.dados.meses.filter(m => m.existe);
+      const real = meses.map(m => soma(anoTodo.filter(v => v.mes === m.aba), recorrente));
+      const metas = meses.map(m => m.meta || 0);
+      const sel = S.filtro.mes;
+      const alpha = (nome, i) => cor(nome, (sel && meses[i].aba !== sel) ? 0.35 : 1);   // apaga os outros meses
+      $('subMeses').textContent = (temFiltroAlemDoMes()
+        ? 'Recorrente filtrado · a meta é do time todo'
+        : 'Recorrente = SMS + SaaS + Cloud + Serv. rec.') + ' · clique em uma barra para filtrar o mês';
+
+      const o = opcoesBase(false, true);
+      o.onClick = (evt, els) => { if (els.length) selecionarMes(meses[els[0].index].aba); };
+      o.onHover = (evt, els) => { evt.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
+      const corSel = cor('blue-700'), corTick = cor('gray-700');
+      o.scales.x.ticks.color = ctx => meses[ctx.index] && meses[ctx.index].aba === sel ? corSel : corTick;
+      o.scales.x.ticks.font = ctx => ({ weight: meses[ctx.index] && meses[ctx.index].aba === sel ? 'bold' : 'normal' });
+      o.plugins.tooltip.callbacks.afterBody = items => {
+        const i = items[0].dataIndex;
+        return metas[i] ? `Atingimento: ${pct.format(real[i] / metas[i])}${real[i] >= metas[i] ? ' ✓' : ''}` : '';
+      };
+
+      desenhar('chMeses', {
+        type: 'bar',
+        data: {
+          labels: meses.map(m => m.aba),
+          datasets: [
+            {
+              label: 'Meta', data: metas,
+              backgroundColor: metas.map((_, i) => alpha('meta', i)),
+              borderRadius: 6, borderSkipped: 'start', maxBarThickness: 28, categoryPercentage: 0.7, barPercentage: 0.9
+            },
+            {
+              label: 'Recorrente', data: real,
+              backgroundColor: real.map((r, i) => alpha(metas[i] && r >= metas[i] ? 'ok' : 'accent', i)),
+              hoverBackgroundColor: real.map((r, i) => cor(metas[i] && r >= metas[i] ? 'ok' : 'accent-forte')),
+              borderRadius: 6, borderSkipped: 'start', maxBarThickness: 28, categoryPercentage: 0.7, barPercentage: 0.9
+            }
+          ]
+        },
+        options: o
+      });
+    }
+
+    // ================= Tabela =================
+    function renderTabela(vendas) {
+      const q = S.busca.trim().toLowerCase();
+      let lista = q ? vendas.filter(v => Object.values(v).some(x => String(x).toLowerCase().includes(q))) : vendas.slice();
+
+      if (S.sortK) {
+        const k = S.sortK, d = S.sortDir, col = S.colunas.find(c => c.k === k);
+        const ordemMes = MESES;
+        lista.sort((a, b) => {
+          if (k === 'mes') return (ordemMes.indexOf(a.mes) - ordemMes.indexOf(b.mes)) * d;
+          if (col && col.num) return ((a[k] || 0) - (b[k] || 0)) * d;
+          return String(a[k] || '').localeCompare(String(b[k] || ''), 'pt-BR', { numeric: true }) * d;
+        });
+      }
+      S.lista = lista;
+
+      // Se o valor por página for maior que o total, cabe tudo em uma página só
+      const porPag = S.porPagina;
+      const pags = Math.max(1, Math.ceil(lista.length / porPag));
+      S.pag = Math.min(S.pag, pags);
+      const ini = (S.pag - 1) * porPag;
+
+      const cols = colunasVisiveis();
+      $('thead').innerHTML = cols.map(c => {
+        const seta = S.sortK === c.k ? (S.sortDir > 0 ? ' ▲' : ' ▼') : '';
+        return `<th data-k="${esc(c.k)}" class="px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''}">${esc(c.t)}${seta}</th>`;
+      }).join('');
+
+      // data-i = posição em S.lista (usada no duplo clique para abrir a edição)
+      $('tbody').innerHTML = lista.length ? lista.slice(ini, ini + porPag).map((v, i) => `
       <tr data-i="${ini + i}" class="hover:bg-blue-50/60 cursor-pointer" title="Duplo clique para editar">${cols.map(c => {
         let val = v[c.k];
         if (c.k === 'mes') val = NOMES_MES[val] || val;
@@ -864,184 +1046,185 @@
         const cls = c.num ? 'text-right tabular-nums' : TEXTO_LONGO.includes(c.k) ? 'max-w-[16rem] truncate' : '';
         return `<td class="px-4 py-2.5 whitespace-nowrap ${cls}" title="${esc(val)}">${txt || '<span class="text-gray-300">—</span>'}</td>`;
       }).join('')}</tr>`).join('')
-      : `<tr><td colspan="${cols.length}" class="px-4 py-10 text-center text-gray-500">Nenhuma proposta encontrada.</td></tr>`;
+        : `<tr><td colspan="${cols.length}" class="px-4 py-10 text-center text-gray-500">Nenhuma proposta encontrada.</td></tr>`;
 
-    // A tabela mostra uma linha da planilha por vez; o título informa as propostas distintas
-    const nProp = qtdPropostas(lista);
-    $('qtdTabela').textContent = nProp === lista.length
-      ? `(${int.format(nProp)})`
-      : `(${int.format(nProp)} em ${int.format(lista.length)} linhas)`;
-    $('pagInfo').textContent = lista.length ? `${ini + 1}–${Math.min(ini + porPag, lista.length)} de ${int.format(lista.length)} linhas` : '';
-    $('prev').disabled = S.pag <= 1;
-    $('next').disabled = S.pag >= pags;
-  }
+      // A tabela mostra uma linha da planilha por vez; o título informa as propostas distintas
+      const nProp = qtdPropostas(lista);
+      $('qtdTabela').textContent = nProp === lista.length
+        ? `(${int.format(nProp)})`
+        : `(${int.format(nProp)} em ${int.format(lista.length)} linhas)`;
+      $('pagInfo').textContent = lista.length ? `${ini + 1}–${Math.min(ini + porPag, lista.length)} de ${int.format(lista.length)} linhas` : '';
+      $('prev').disabled = S.pag <= 1;
+      $('next').disabled = S.pag >= pags;
+    }
 
-  // ---------- Colunas visíveis ----------
-  function colunasVisiveis() {
-    const v = S.colunas.filter(c => S.colVisiveis.has(c.k));
-    return v.length ? v : S.colunas.slice(0, 1);
-  }
+    // ---------- Colunas visíveis ----------
+    function colunasVisiveis() {
+      const v = S.colunas.filter(c => S.colVisiveis.has(c.k));
+      return v.length ? v : S.colunas.slice(0, 1);
+    }
 
-  function salvarColunas() {
-    try { localStorage.setItem('dashboard.colunas', JSON.stringify([...S.colVisiveis])); } catch (e) {}
-  }
+    function salvarColunas() {
+      try { localStorage.setItem('dashboard.colunas', JSON.stringify([...S.colVisiveis])); } catch (e) { }
+    }
 
-  function montarMenuColunas() {
-    $('listaColunas').innerHTML = S.colunas.map(c => `
+    function montarMenuColunas() {
+      $('listaColunas').innerHTML = S.colunas.map(c => `
       <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 text-sm text-gray-700 cursor-pointer">
         <input type="checkbox" data-col="${esc(c.k)}" ${S.colVisiveis.has(c.k) ? 'checked' : ''} class="rounded border-gray-300">
         <span class="truncate" title="${esc(c.t)}">${esc(c.t)}</span>
       </label>`).join('');
-    const vis = S.colunas.filter(c => S.colVisiveis.has(c.k)).length;
-    $('btnColunasTxt').textContent = `Colunas (${vis}/${S.colunas.length})`;
-  }
+      const vis = S.colunas.filter(c => S.colVisiveis.has(c.k)).length;
+      $('btnColunasTxt').textContent = `Colunas (${vis}/${S.colunas.length})`;
+    }
 
-  function menuColunasAberto(abrir) {
-    $('menuColunas').classList.toggle('hidden', !abrir);
-    $('btnColunas').setAttribute('aria-expanded', String(abrir));
-  }
+    function menuColunasAberto(abrir) {
+      $('menuColunas').classList.toggle('hidden', !abrir);
+      $('btnColunas').setAttribute('aria-expanded', String(abrir));
+    }
 
-  /**
-   * Exporta a tabela (com filtros, busca e ordenação atuais, todas as páginas e TODAS as colunas,
-   * mesmo as escondidas na tela) para .xlsx.
-   * Valores saem como número e datas como data de verdade, para dar para somar e filtrar no Excel.
-   * Usa a biblioteca XLSX (SheetJS), carregada no Formulario.html.
-   */
-  function exportarExcel() {
-    if (typeof XLSX === 'undefined') return alert('Não foi possível carregar o gerador de planilhas. Recarregue a página.');
+    /**
+     * Exporta a tabela (com filtros, busca e ordenação atuais, todas as páginas e TODAS as colunas,
+     * mesmo as escondidas na tela) para .xlsx.
+     * Valores saem como número e datas como data de verdade, para dar para somar e filtrar no Excel.
+     * Usa a biblioteca XLSX (SheetJS), carregada no Formulario.html.
+     */
+    function exportarExcel() {
+      if (typeof XLSX === 'undefined') return alert('Não foi possível carregar o gerador de planilhas. Recarregue a página.');
 
-    // Data "aaaa-mm-dd" -> número de série do Excel. Calculado em UTC de propósito: passar um Date
-    // para o SheetJS no fuso de Brasília grava 23:59 do dia anterior e o Excel mostra a data errada.
-    const serialExcel = s => {
-      const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-      return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5 : (s || '');
-    };
-    const COLUNAS = S.colunas;
-    const linhas = [COLUNAS.map(c => c.t)].concat((S.lista || []).map(v => COLUNAS.map(c =>
-      c.num ? Number(v[c.k]) || 0 : c.data ? serialExcel(v[c.k]) : String(v[c.k] ?? ''))));
+      // Data "aaaa-mm-dd" -> número de série do Excel. Calculado em UTC de propósito: passar um Date
+      // para o SheetJS no fuso de Brasília grava 23:59 do dia anterior e o Excel mostra a data errada.
+      const serialExcel = s => {
+        const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5 : (s || '');
+      };
+      const COLUNAS = S.colunas;
+      const linhas = [COLUNAS.map(c => c.t)].concat((S.lista || []).map(v => COLUNAS.map(c =>
+        c.num ? Number(v[c.k]) || 0 : c.data ? serialExcel(v[c.k]) : String(v[c.k] ?? ''))));
 
-    const ws = XLSX.utils.aoa_to_sheet(linhas);
+      const ws = XLSX.utils.aoa_to_sheet(linhas);
 
-    // Formatos: moeda nas colunas de valor, dd/mm/aaaa nas de data
-    COLUNAS.forEach((c, ci) => {
-      if (!c.num && !c.data) return;
-      for (let r = 1; r < linhas.length; r++) {
-        const cel = ws[XLSX.utils.encode_cell({ r, c: ci })];
-        if (cel && cel.t === 'n') cel.z = c.num ? '"R$" #,##0.00' : 'dd/mm/yyyy';
-      }
+      // Formatos: moeda nas colunas de valor, dd/mm/aaaa nas de data
+      COLUNAS.forEach((c, ci) => {
+        if (!c.num && !c.data) return;
+        for (let r = 1; r < linhas.length; r++) {
+          const cel = ws[XLSX.utils.encode_cell({ r, c: ci })];
+          if (cel && cel.t === 'n') cel.z = c.num ? '"R$" #,##0.00' : 'dd/mm/yyyy';
+        }
+      });
+
+      // Largura das colunas pelo maior conteúdo (limite de 50) e filtro no cabeçalho
+      ws['!cols'] = COLUNAS.map((c, ci) => ({
+        wch: Math.min(50, linhas.reduce((max, l, r) => {
+          const x = l[ci];
+          const tam = r && c.data && typeof x === 'number' ? 10 : typeof x === 'number' ? brl2.format(x).length : String(x).length;
+          return Math.max(max, tam);
+        }, 0) + 2)
+      }));
+      ws['!autofilter'] = { ref: ws['!ref'] };
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Propostas');
+      const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+
+      const hoje = new Date();
+      const nome = `propostas_${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}.xlsx`;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = nome;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    // ================= Eventos =================
+    $('busca').addEventListener('input', e => { S.busca = e.target.value; S.pag = 1; renderTabela(filtradas()); });
+    $('prev').addEventListener('click', () => { S.pag--; renderTabela(filtradas()); });
+    $('next').addEventListener('click', () => { S.pag++; renderTabela(filtradas()); });
+
+    // Linhas por página: aplica enquanto digita; campo vazio ou inválido volta ao último valor ao sair
+    $('porPagina').value = S.porPagina;
+    $('porPagina').addEventListener('input', e => {
+      const n = parseInt(e.target.value, 10);
+      if (!(n >= 1)) return;
+      S.porPagina = n; S.pag = 1;
+      // try { localStorage.setItem('dashboard.porPagina', n); } catch (err) { }
+      renderTabela(filtradas());
+    });
+    $('porPagina').addEventListener('change', e => { e.target.value = S.porPagina; });
+    $('thead').addEventListener('click', e => {
+      const th = e.target.closest('th'); if (!th) return;
+      S.sortDir = S.sortK === th.dataset.k ? -S.sortDir : 1;
+      S.sortK = th.dataset.k;
+      renderTabela(filtradas());
+    });
+    $('btnExcel').addEventListener('click', exportarExcel);
+    $('convPor').addEventListener('click', e => {
+      const b = e.target.closest('button[data-por]');
+      if (!b || b.dataset.por === S.convPor) return;
+      S.convPor = b.dataset.por;
+      renderConversao(filtradas({ semStatus: true }));
     });
 
-    // Largura das colunas pelo maior conteúdo (limite de 50) e filtro no cabeçalho
-    ws['!cols'] = COLUNAS.map((c, ci) => ({
-      wch: Math.min(50, linhas.reduce((max, l, r) => {
-        const x = l[ci];
-        const tam = r && c.data && typeof x === 'number' ? 10 : typeof x === 'number' ? brl2.format(x).length : String(x).length;
-        return Math.max(max, tam);
-      }, 0) + 2)
+    // ================= Tema claro / escuro =================
+    // O tema inicial é aplicado no <head>. Aqui: botão de alternar + acompanhar o sistema
+    // enquanto a pessoa não escolheu um tema.
+    const temaAtual = () => document.documentElement.dataset.theme === 'dark' ? 'escuro' : 'claro';
+    function aplicarTema(tema, salvar) {
+      document.documentElement.dataset.theme = tema === 'escuro' ? 'dark' : 'light';
+      if (salvar) { try { localStorage.setItem('dashboard.tema', tema); } catch (e) { } }
+      const outro = tema === 'escuro' ? 'claro' : 'escuro';
+      $('btnTemaIcone').textContent = tema === 'escuro' ? 'light_mode' : 'dark_mode';
+      $('btnTema').title = `Usar tema ${outro}`;
+      $('btnTema').setAttribute('aria-label', `Usar tema ${outro}`);
+      if (S.dados) render();          // os gráficos leem as cores na hora de desenhar
+    }
+    $('btnTema').addEventListener('click', () => aplicarTema(temaAtual() === 'escuro' ? 'claro' : 'escuro', true));
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+      let salvo = null;
+      try { salvo = localStorage.getItem('dashboard.tema'); } catch (err) { }
+      if (!salvo) aplicarTema(e.matches ? 'escuro' : 'claro', false);
+    });
+    aplicarTema(temaAtual(), false);
+
+    // Duplo clique numa linha: abre o modal de venda em modo edição (Formulario.html)
+    $('tbody').addEventListener('dblclick', e => {
+      const tr = e.target.closest('tr[data-i]');
+      const v = tr && S.lista[Number(tr.dataset.i)];
+      if (!v) return;
+      if (window.getSelection) window.getSelection().removeAllRanges();   // o duplo clique seleciona texto
+      abrirEdicao(v);
+    });
+
+    // Menu de colunas
+    $('btnColunas').addEventListener('click', e => {
+      e.stopPropagation();
+      menuColunasAberto($('menuColunas').classList.contains('hidden'));
+    });
+    $('menuColunas').addEventListener('click', e => e.stopPropagation());
+    document.addEventListener('click', () => menuColunasAberto(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menuColunasAberto(false); });
+    $('listaColunas').addEventListener('change', e => {
+      const k = e.target.dataset.col; if (!k) return;
+      if (e.target.checked) S.colVisiveis.add(k); else S.colVisiveis.delete(k);
+      salvarColunas(); montarMenuColunas(); renderTabela(filtradas());
+    });
+    $('menuColunas').querySelectorAll('[data-col-acao]').forEach(b => b.addEventListener('click', () => {
+      S.colVisiveis = new Set(b.dataset.colAcao === 'todas' ? S.colunas.map(c => c.k) : COLUNAS_PADRAO);
+      salvarColunas(); montarMenuColunas(); renderTabela(filtradas());
     }));
-    ws['!autofilter'] = { ref: ws['!ref'] };
+    $('btnReload').addEventListener('click', () => carregar(true));
 
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Propostas');
-    const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    // Filtros fixos: quando grudam no topo, perdem o arredondamento de cima e ganham sombra
+    new IntersectionObserver(([e]) => {
+      const fixo = e.intersectionRatio < 1 && e.boundingClientRect.top <= 0;
+      e.target.classList.toggle('shadow-md', fixo);
+      e.target.classList.toggle('rounded-t-none', fixo);
+    }, { rootMargin: '-1px 0px 0px 0px', threshold: [1] }).observe($('secFiltros'));
 
-    const hoje = new Date();
-    const nome = `propostas_${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}.xlsx`;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    a.download = nome;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
+    carregar(false);
+  </script>
 
-  // ================= Eventos =================
-  $('busca').addEventListener('input', e => { S.busca = e.target.value; S.pag = 1; renderTabela(filtradas()); });
-  $('prev').addEventListener('click', () => { S.pag--; renderTabela(filtradas()); });
-  $('next').addEventListener('click', () => { S.pag++; renderTabela(filtradas()); });
-
-  // Linhas por página: aplica enquanto digita; campo vazio ou inválido volta ao último valor ao sair
-  $('porPagina').value = S.porPagina;
-  $('porPagina').addEventListener('input', e => {
-    const n = parseInt(e.target.value, 10);
-    if (!(n >= 1)) return;
-    S.porPagina = n; S.pag = 1;
-    try { localStorage.setItem('dashboard.porPagina', n); } catch (err) {}
-    renderTabela(filtradas());
-  });
-  $('porPagina').addEventListener('change', e => { e.target.value = S.porPagina; });
-  $('thead').addEventListener('click', e => {
-    const th = e.target.closest('th'); if (!th) return;
-    S.sortDir = S.sortK === th.dataset.k ? -S.sortDir : 1;
-    S.sortK = th.dataset.k;
-    renderTabela(filtradas());
-  });
-  $('btnExcel').addEventListener('click', exportarExcel);
-  $('convPor').addEventListener('click', e => {
-    const b = e.target.closest('button[data-por]');
-    if (!b || b.dataset.por === S.convPor) return;
-    S.convPor = b.dataset.por;
-    renderConversao(filtradas({ semStatus: true }));
-  });
-
-  // ================= Tema claro / escuro =================
-  // O tema inicial é aplicado no <head>. Aqui: botão de alternar + acompanhar o sistema
-  // enquanto a pessoa não escolheu um tema.
-  const temaAtual = () => document.documentElement.dataset.theme === 'dark' ? 'escuro' : 'claro';
-  function aplicarTema(tema, salvar) {
-    document.documentElement.dataset.theme = tema === 'escuro' ? 'dark' : 'light';
-    if (salvar) { try { localStorage.setItem('dashboard.tema', tema); } catch (e) {} }
-    const outro = tema === 'escuro' ? 'claro' : 'escuro';
-    $('btnTemaIcone').textContent = tema === 'escuro' ? 'light_mode' : 'dark_mode';
-    $('btnTema').title = `Usar tema ${outro}`;
-    $('btnTema').setAttribute('aria-label', `Usar tema ${outro}`);
-    if (S.dados) render();          // os gráficos leem as cores na hora de desenhar
-  }
-  $('btnTema').addEventListener('click', () => aplicarTema(temaAtual() === 'escuro' ? 'claro' : 'escuro', true));
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
-    let salvo = null;
-    try { salvo = localStorage.getItem('dashboard.tema'); } catch (err) {}
-    if (!salvo) aplicarTema(e.matches ? 'escuro' : 'claro', false);
-  });
-  aplicarTema(temaAtual(), false);
-
-  // Duplo clique numa linha: abre o modal de venda em modo edição (Formulario.html)
-  $('tbody').addEventListener('dblclick', e => {
-    const tr = e.target.closest('tr[data-i]');
-    const v = tr && S.lista[Number(tr.dataset.i)];
-    if (!v) return;
-    if (window.getSelection) window.getSelection().removeAllRanges();   // o duplo clique seleciona texto
-    abrirEdicao(v);
-  });
-
-  // Menu de colunas
-  $('btnColunas').addEventListener('click', e => {
-    e.stopPropagation();
-    menuColunasAberto($('menuColunas').classList.contains('hidden'));
-  });
-  $('menuColunas').addEventListener('click', e => e.stopPropagation());
-  document.addEventListener('click', () => menuColunasAberto(false));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') menuColunasAberto(false); });
-  $('listaColunas').addEventListener('change', e => {
-    const k = e.target.dataset.col; if (!k) return;
-    if (e.target.checked) S.colVisiveis.add(k); else S.colVisiveis.delete(k);
-    salvarColunas(); montarMenuColunas(); renderTabela(filtradas());
-  });
-  $('menuColunas').querySelectorAll('[data-col-acao]').forEach(b => b.addEventListener('click', () => {
-    S.colVisiveis = new Set(b.dataset.colAcao === 'todas' ? S.colunas.map(c => c.k) : COLUNAS_PADRAO);
-    salvarColunas(); montarMenuColunas(); renderTabela(filtradas());
-  }));
-  $('btnReload').addEventListener('click', () => carregar(true));
-
-  // Filtros fixos: quando grudam no topo, perdem o arredondamento de cima e ganham sombra
-  new IntersectionObserver(([e]) => {
-    const fixo = e.intersectionRatio < 1 && e.boundingClientRect.top <= 0;
-    e.target.classList.toggle('shadow-md', fixo);
-    e.target.classList.toggle('rounded-t-none', fixo);
-  }, { rootMargin: '-1px 0px 0px 0px', threshold: [1] }).observe($('secFiltros'));
-
-  carregar(false);
-</script>
-
-<?!= include('Formulario'); ?>
+  <?!= include('Formulario'); ?>
 </body>
+
 </html>
