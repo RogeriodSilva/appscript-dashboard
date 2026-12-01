@@ -52,7 +52,7 @@
   <!-- Ícones: Material Symbols. Para usar um ícone novo, inclua o nome em icon_names (ordem alfabética).
        Lista: https://fonts.google.com/icons -->
   <link rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check,check_circle,close,cloud,dark_mode,delete,description,download,error,expand_more,key,light_mode,refresh,search,settings,trending_up,upload_file,view_column,warning&display=block">
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check,check_circle,close,cloud,dark_mode,delete,description,download,edit,error,expand_more,filter_alt,key,light_mode,open_in_full,refresh,search,settings,trending_up,upload_file,view_column,warning&display=block">
   <style>
     /* ---------- Paleta (r g b). Tema claro ---------- */
     :root {
@@ -295,7 +295,7 @@
     <!-- Filtros (fixos no topo ao rolar, a partir de telas médias) -->
     <section id="secFiltros"
       class="md:sticky md:top-5 z-30 bg-surface border border-gray-200 rounded-2xl p-4 transition-shadow">
-      <div id="filtros" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 items-end"></div>
+      <div id="filtros" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-8 gap-3 items-end"></div>
     </section>
 
     <!-- Recorrente x Meta por mês -->
@@ -359,19 +359,37 @@
     <!-- Quebras -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
-        <h2 class="text-base font-bold text-gray-900">SaaStizado por ESN</h2>
-        <p class="text-xs text-gray-500 mb-4">Top 10 — demais em “Outros”</p>
-        <div class="relative h-72"><canvas id="chEsn"></canvas></div>
+        <div class="flex items-start justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-gray-900">SaaStizado por ESN</h2>
+            <p class="text-xs text-gray-500">Top 10 · clique para ver todos</p>
+          </div>
+          <button type="button" data-ampliar="chEsn" title="Ver todos" aria-label="Ampliar gráfico SaaStizado por ESN"
+            class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
+        </div>
+        <div class="relative h-72"><canvas id="chEsn" class="cursor-zoom-in"></canvas></div>
       </div>
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
-        <h2 class="text-base font-bold text-gray-900">SaaStizado por segmento</h2>
-        <p class="text-xs text-gray-500 mb-4">Top 10 — demais em “Outros”</p>
-        <div class="relative h-72"><canvas id="chSegmento"></canvas></div>
+        <div class="flex items-start justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-gray-900">SaaStizado por segmento</h2>
+            <p class="text-xs text-gray-500">Top 10 · clique para ver todos</p>
+          </div>
+          <button type="button" data-ampliar="chSegmento" title="Ver todos" aria-label="Ampliar gráfico SaaStizado por segmento"
+            class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
+        </div>
+        <div class="relative h-72"><canvas id="chSegmento" class="cursor-zoom-in"></canvas></div>
       </div>
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
-        <h2 class="text-base font-bold text-gray-900">SaaStizado por GSN</h2>
-        <p class="text-xs text-gray-500 mb-4">Top 10 — demais em “Outros”</p>
-        <div class="relative h-72"><canvas id="chGsn"></canvas></div>
+        <div class="flex items-start justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-gray-900">SaaStizado por GSN</h2>
+            <p class="text-xs text-gray-500">Top 10 · clique para ver todos</p>
+          </div>
+          <button type="button" data-ampliar="chGsn" title="Ver todos" aria-label="Ampliar gráfico SaaStizado por GSN"
+            class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
+        </div>
+        <div class="relative h-72"><canvas id="chGsn" class="cursor-zoom-in"></canvas></div>
       </div>
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
         <h2 class="text-base font-bold text-gray-900">Composição dos valores</h2>
@@ -390,6 +408,8 @@
             <button type="button" data-por="esn" class="px-3 py-1.5 rounded-md">Por ESN</button>
             <button type="button" data-por="segmento" class="px-3 py-1.5 rounded-md">Por segmento</button>
           </div>
+          <button type="button" data-ampliar="chConversao" title="Ver todos" aria-label="Ampliar gráfico de conversão"
+            class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
         </div>
         <div class="mt-3 mb-4 flex flex-wrap items-center gap-4 text-xs text-gray-600" aria-hidden="true">
           <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
@@ -399,7 +419,7 @@
           <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
               style="background:rgb(var(--perigo))"></span>Reprovada</span>
         </div>
-        <div class="relative h-80"><canvas id="chConversao" role="img"
+        <div class="relative h-80"><canvas id="chConversao" class="cursor-zoom-in" role="img"
             aria-label="Porcentagem de propostas com contrato gerado, em andamento e reprovadas"></canvas></div>
       </div>
     </section>
@@ -442,6 +462,11 @@
           </button>
         </div>
       </div>
+      <!-- Filtros por coluna ativos (preenchido por renderChipsFiltro) -->
+      <div id="chipsFiltro" class="hidden flex-wrap items-center gap-2 px-4 py-2.5 border-b border-gray-200 bg-gray-50"></div>
+      <!-- Janela do filtro de uma coluna (aberta pelo funil do cabeçalho) -->
+      <div id="popFiltro" hidden role="dialog" aria-labelledby="popFiltroTitulo"
+        class="fixed z-[38] w-80 max-w-[calc(100vw-16px)] rounded-xl border border-gray-200 bg-surface p-3 shadow-xl text-left normal-case tracking-normal"></div>
       <div class="overflow-x-auto">
         <table class="min-w-full text-sm">
           <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
@@ -474,11 +499,14 @@
     // ================= Configuração do front =================
     const PAGE = 15;   // linhas por página padrão (o usuário pode mudar embaixo da tabela)
 
-    // Filtros: campo da venda + chave da lista na aba LISTA (normalizada)
+    // Filtros: campo da venda + chave da lista (normalizada). ESNS/GSNS/GESNS vêm da aba HIERARQUIA.
+    // GESN não é coluna da planilha: vem da hierarquia, pelo GSN da linha (ou pelo ESN, se o GSN estiver vazio).
+    // Hierarquia GESN > GSN > ESN: escolher um nível limita as opções dos níveis de baixo.
     const FILTROS = [
       { id: 'mes', label: 'Mês' },
-      { id: 'esn', label: 'ESN', lista: 'ESNS' },
+      { id: 'gesn', label: 'GESN', lista: 'GESNS' },
       { id: 'gsn', label: 'GSN', lista: 'GSNS' },
+      { id: 'esn', label: 'ESN', lista: 'ESNS' },
       { id: 'segmento', label: 'Segmento', lista: 'SEGMENTOS' },
       { id: 'classif', label: 'Classificação', lista: 'CLASSIFICACAO' },
       { id: 'status', label: 'Status', lista: 'STATUSPROPOSTAS' }
@@ -561,6 +589,7 @@
     function receber(d) {
       S.dados = d;
       S.vendas = d.meses.flatMap(m => m.vendas);
+      montarHierarquia(d.hierarquia);
       // Colunas da tabela: Mês (aba) + todas as colunas reconhecidas da planilha
       const cols = (d.colunas && d.colunas.length) ? d.colunas
         : Object.keys(S.vendas[0] || {}).filter(k => k !== 'mes' && k !== 'linha').map(k => ({ campo: k, titulo: k }));
@@ -583,13 +612,49 @@
       $('app').classList.remove('hidden');
     }
 
+    // ================= Hierarquia GESN > GSN > ESN =================
+    // S.hier.gsnDoEsn: ESN -> GSN · S.hier.gesnDoGsn: GSN -> GESN (nomes normalizados com norm)
+    function montarHierarquia(h) {
+      S.hier = { gsnDoEsn: new Map(), gesnDoGsn: new Map() };
+      if (h) {
+        h.esn.forEach(x => S.hier.gsnDoEsn.set(norm(x.nome), norm(x.gsn)));
+        h.gsn.forEach(x => S.hier.gesnDoGsn.set(norm(x.nome), norm(x.gesn)));
+      }
+      // GESN de cada venda: pelo GSN da linha; se o GSN não está na hierarquia, pelo ESN.
+      // Propriedade não enumerável: não vai para a edição, a exportação nem a tabela.
+      S.vendas.forEach(v => Object.defineProperty(v, 'gesn', {
+        value: gesnDe(v.gsn) || gesnDe(S.hier.gsnDoEsn.get(norm(v.esn))), configurable: true
+      }));
+    }
+    const gesnDe = gsn => S.hier.gesnDoGsn.get(norm(gsn)) || '';
+
+    /** O nome (normalizado) pertence aos níveis de cima que estão filtrados? */
+    function dentroDaHierarquia(nivel, nome) {
+      const { gesn, gsn } = S.filtro;
+      if (nivel === 'gsn') return !gesn || gesnDe(nome) === gesn;
+      if (nivel === 'esn') {
+        const g = S.hier.gsnDoEsn.get(nome);
+        return (!gsn || g === gsn) && (!gesn || gesnDe(g) === gesn);
+      }
+      return true;
+    }
+
     // ================= Filtros =================
     function opcoes(f) {
       if (f.id === 'mes') return S.dados.meses.filter(m => m.existe).map(m => [m.aba, NOMES_MES[m.aba] || m.aba]);
       const set = new Map();
       const lista = S.dados.listas[f.lista];
-      (lista ? lista.itens : []).forEach(v => set.set(norm(v), v.trim()));
-      S.vendas.forEach(v => { if (v[f.id]) set.set(norm(v[f.id]), String(v[f.id]).trim()); }); // valores digitados fora da lista
+      const cascata = f.id === 'gsn' || f.id === 'esn';
+      // Itens da lista (no GSN/ESN, só os que estão abaixo do GESN/GSN escolhido)
+      (lista ? lista.itens : []).forEach(v => {
+        if (!cascata || dentroDaHierarquia(f.id, norm(v))) set.set(norm(v), v.trim());
+      });
+      // Valores digitados nas vendas que não estão na lista (no GSN/ESN, das vendas dos níveis escolhidos)
+      S.vendas.forEach(v => {
+        if (!v[f.id]) return;
+        if (cascata && ((S.filtro.gesn && v.gesn !== S.filtro.gesn) || (f.id === 'esn' && S.filtro.gsn && norm(v.gsn) !== S.filtro.gsn))) return;
+        if (!set.has(norm(v[f.id]))) set.set(norm(v[f.id]), String(v[f.id]).trim());
+      });
       return [...set.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
     }
 
@@ -605,10 +670,23 @@
 
       $('filtros').querySelectorAll('select').forEach(sel => {
         sel.value = S.filtro[sel.dataset.f] || '';
-        sel.addEventListener('change', () => { S.filtro[sel.dataset.f] = sel.value; S.pag = 1; render(); });
+        sel.addEventListener('change', () => {
+          const f = sel.dataset.f;
+          S.filtro[f] = sel.value; S.pag = 1;
+          // Mudou GESN/GSN: os níveis de baixo mudam de opções; a escolha some se não pertencer mais
+          if (f === 'gesn' || f === 'gsn') {
+            ['gsn', 'esn'].filter(n => n !== f && (f === 'gesn' || n === 'esn')).forEach(n => {
+              if (S.filtro[n] && !opcoes(FILTROS.find(x => x.id === n)).some(([v]) => v === S.filtro[n])) S.filtro[n] = '';
+            });
+            montarFiltros();
+            const foco = $('filtros').querySelector(`select[data-f="${f}"]`);
+            if (foco) setTimeout(() => { const b = foco.parentNode.querySelector('button'); (b || foco).focus(); }, 0);
+          }
+          render();
+        });
       });
       $('btnLimpar').addEventListener('click', () => {
-        S.filtro = {}; S.grupoStatus = ''; S.busca = ''; $('busca').value = ''; S.pag = 1; montarFiltros(); render();
+        S.filtro = {}; S.grupoStatus = ''; S.busca = ''; $('busca').value = ''; S.filtrosCol = {}; S.pag = 1; montarFiltros(); render();
       });
     }
 
@@ -653,10 +731,13 @@
       renderAcumulado(anoTodo);
       renderParados(filtradas({ semMes: true, semStatus: true }));   // a espera não depende do mês filtrado
       renderConversao(filtradas({ semStatus: true }));
-      barras('chEsn', agrupar(vendas, 'esn', v => v.saastizado), true);
-      barras('chSegmento', agrupar(vendas, 'segmento', v => v.saastizado), true);
-      barras('chGsn', agrupar(vendas, 'gsn', v => v.saastizado), true);
-      barras('chTipos', TIPOS.map(x => [x.t, soma(vendas, v => v[x.k] || 0)]), true, false, TIPOS.map(x => cor(x.cor)));
+      [['chEsn', 'esn', 'SaaStizado por ESN'], ['chSegmento', 'segmento', 'SaaStizado por segmento'], ['chGsn', 'gsn', 'SaaStizado por GSN']]
+        .forEach(([id, campo, titulo]) => {
+          const todos = agrupar(vendas, campo, v => v.saastizado);
+          ampliavel(id, { titulo, sub: 'Soma do SaaStizado (R$)', n: todos.length, config: () => configBarras(todos) },
+            configBarras(todos.slice(0, LIMITE_GRAFICO)));
+        });
+      barras('chTipos', TIPOS.map(x => [x.t, soma(vendas, v => v[x.k] || 0)]), true, TIPOS.map(x => x.cor));
       renderTabela(vendas);
     }
 
@@ -867,15 +948,9 @@
         t[tipo]++; geral[tipo]++;
         grupos.set(quem, t);
       });
-      const total = t => t.contrato + t.andamento + t.reprovado;
-      let linhas = [...grupos.entries()].sort((a, b) => total(b[1]) - total(a[1]));
-      if (linhas.length > 10) {
-        const outros = { contrato: 0, andamento: 0, reprovado: 0 };
-        linhas.slice(9).forEach(([, t]) => { outros.contrato += t.contrato; outros.andamento += t.andamento; outros.reprovado += t.reprovado; });
-        linhas = linhas.slice(0, 9).concat([['Outros', outros]]);
-      }
+      const todas = [...grupos.entries()].sort((a, b) => totalConv(b[1]) - totalConv(a[1]));
 
-      const n = total(geral), decididas = geral.contrato + geral.reprovado;
+      const n = totalConv(geral), decididas = geral.contrato + geral.reprovado;
       $('convResumo').innerHTML = n
         ? `<b class="text-gray-900">${pct.format(geral.contrato / n)}</b> das ${int.format(n)} propostas viraram contrato e ` +
         `<b class="text-gray-900">${pct.format(geral.reprovado / n)}</b> foram reprovadas.` +
@@ -887,9 +962,19 @@
         b.className = `px-3 py-1.5 rounded-md ${ativo ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`;
       });
 
+      ampliavel('chConversao', {
+        titulo: `Conversão das propostas por ${S.convPor === 'esn' ? 'ESN' : 'segmento'}`,
+        sub: '% das propostas de cada um · ordenado pela quantidade de propostas',
+        n: todas.length, config: () => configConversao(todas)
+      }, configConversao(todas.slice(0, LIMITE_GRAFICO)));
+    }
+
+    const totalConv = t => t.contrato + t.andamento + t.reprovado;
+    /** Barras empilhadas em % (contrato / andamento / reprovada) para cada [nome, contagens]. */
+    function configConversao(linhas) {
       const serie = (rotulo, chave, c) => ({
-        label: rotulo, backgroundColor: cor(c), borderRadius: 4, borderSkipped: false, maxBarThickness: 22,
-        data: linhas.map(([, t]) => total(t) ? t[chave] / total(t) * 100 : 0),
+        label: rotulo, backgroundColor: corFoco(c), hoverBackgroundColor: cor(c), borderRadius: 4, borderSkipped: false, maxBarThickness: 22,
+        data: linhas.map(([, t]) => totalConv(t) ? t[chave] / totalConv(t) * 100 : 0),
         qtd: linhas.map(([, t]) => t[chave])
       });
       const o = opcoesBase(true, false);
@@ -897,14 +982,14 @@
       o.scales.x.max = 100;
       o.scales.x.ticks.callback = v => v + '%';
       o.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${c.parsed.x.toFixed(0)}% (${int.format(c.dataset.qtd[c.dataIndex])} propostas)`;
-      desenhar('chConversao', {
+      return {
         type: 'bar',
         data: {
           labels: linhas.map(([q]) => q),
           datasets: [serie('Contrato gerado', 'contrato', 'ok'), serie('Em andamento', 'andamento', 'meta'), serie('Reprovada', 'reprovado', 'perigo')]
         },
         options: o
-      });
+      };
     }
 
     function agrupar(vendas, campo, fn) {
@@ -913,10 +998,39 @@
         const k = String(v[campo] || '').trim() || '(sem preenchimento)';
         g.set(k, (g.get(k) || 0) + fn(v));
       });
-      let e = [...g.entries()].sort((a, b) => b[1] - a[1]);
-      if (e.length > 10) e = e.slice(0, 9).concat([['Outros', e.slice(9).reduce((s, x) => s + x[1], 0)]]);
-      return e;
+      return [...g.entries()].sort((a, b) => b[1] - a[1]);
     }
+
+    // ---------- Gráficos que mostram só os 10 maiores no card e ampliam para mostrar todos ----------
+    const LIMITE_GRAFICO = 10;
+
+    /** Desenha o gráfico do card e guarda como montar a versão completa. Clique no gráfico = ampliar. */
+    S.amplos = {};
+    function ampliavel(id, info, config) {
+      S.amplos[id] = info;
+      config.options.onClick = () => ampliar(id);
+      desenhar(id, config);
+    }
+
+    function ampliar(id) {
+      const a = S.amplos[id];
+      if (!a) return;
+      $('grafTitulo').textContent = a.titulo;
+      $('grafSub').textContent = `${int.format(a.n)} ${a.n === 1 ? 'item' : 'itens'}` + (a.sub ? ' · ' + a.sub : '');
+      $('chGrande').setAttribute('aria-label', a.titulo);
+      $('grafCaixa').style.height = Math.max(320, a.n * 30 + 70) + 'px';   // altura cresce com a quantidade de barras
+      abrirModalGrafico();
+
+      const cfg = a.config();
+      const o = cfg.options;
+      o.scales.x.position = 'top';   // com a lista longa, os valores ficam visíveis sem rolar
+      o.scales.y.ticks.callback = function (v) { const l = this.getLabelForValue(v); return l.length > 45 ? l.slice(0, 44) + '…' : l; };
+      if (cfg.data.datasets.length > 1)
+        o.plugins.legend = { display: true, position: 'top', align: 'start', labels: { color: cor('gray-700'), boxWidth: 12, boxHeight: 12 } };
+      if (charts.chGrande) charts.chGrande.destroy();
+      charts.chGrande = new Chart($('chGrande'), cfg);
+    }
+    document.querySelectorAll('[data-ampliar]').forEach(b => b.addEventListener('click', () => ampliar(b.dataset.ampliar)));
 
     // ---------- Opções base dos gráficos (um eixo, grade discreta, tooltip) ----------
     function opcoesBase(horizontal, moeda) {
@@ -929,7 +1043,17 @@
         grid: { display: false }, border: { color: cor('gray-200') },
         ticks: { color: cor('gray-700'), callback: function (v) { const l = this.getLabelForValue(v); return l.length > 22 ? l.slice(0, 21) + '…' : l; } }
       };
+      // Barras horizontais: a linha sob o mouse fica em destaque (nome em negrito/azul, as outras barras apagadas)
+      if (horizontal) {
+        const corNome = cor('gray-700'), corFocoNome = cor('blue-700');
+        eixoCat.ticks.color = ctx => ctx.chart.$foco === ctx.index ? corFocoNome : corNome;
+        eixoCat.ticks.font = ctx => ({ weight: ctx.chart.$foco === ctx.index ? 'bold' : 'normal' });
+      }
       return {
+        onHover: horizontal ? (evt, els, chart) => {
+          const i = els.length ? els[0].index : -1;
+          if (chart.$foco !== i) { chart.$foco = i; chart.update('none'); }
+        } : undefined,
         responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? 'y' : 'x',
         interaction: { mode: 'index', intersect: false },
         plugins: {
@@ -945,25 +1069,43 @@
     }
 
     function desenhar(id, config) {
-      if (charts[id]) { charts[id].data = config.data; charts[id].options = config.options; charts[id].update(); }
+      if (charts[id]) { charts[id].$foco = -1; charts[id].data = config.data; charts[id].options = config.options; charts[id].update(); }
       else charts[id] = new Chart($(id), config);
     }
 
-    /** Barras horizontais. `cores`: uma cor por barra (opcional; padrão = cor de destaque). */
-    function barras(id, entradas, moeda = true, ordenar = true, cores = null) {
-      if (!ordenar) entradas = entradas.slice();
-      desenhar(id, {
+    // Mouse saiu do gráfico: tira o destaque da linha (o onHover não é chamado nesse caso)
+    Chart.register({
+      id: 'limparFoco',
+      afterEvent(chart, args) {
+        if (args.event.type === 'mouseout' && chart.$foco >= 0) { chart.$foco = -1; chart.update('none'); }
+      }
+    });
+
+    /** Cor da barra que fica apagada quando o mouse está em outra linha (ver onHover em opcoesBase). */
+    const corFoco = nome => ctx => {
+      const f = ctx.chart.$foco;
+      return cor(nome, f >= 0 && f !== ctx.dataIndex ? 0.3 : 1);
+    };
+
+    /** Barras horizontais. `cores`: nome da cor de cada barra (opcional; padrão = cor de destaque). */
+    function barras(id, entradas, moeda = true, cores = null) {
+      desenhar(id, configBarras(entradas, moeda, cores));
+    }
+    function configBarras(entradas, moeda = true, cores = null) {
+      const nome = i => cores ? cores[i] : 'accent';
+      return {
         type: 'bar',
         data: {
           labels: entradas.map(e => e[0]),
           datasets: [{
             data: entradas.map(e => e[1]),
-            backgroundColor: cores || cor('accent'), hoverBackgroundColor: cores || cor('accent-forte'),
+            backgroundColor: ctx => corFoco(nome(ctx.dataIndex))(ctx),
+            hoverBackgroundColor: ctx => cor(cores ? cores[ctx.dataIndex] : 'accent-forte'),
             borderRadius: 6, borderSkipped: 'start', maxBarThickness: 22
           }]
         },
         options: opcoesBase(true, moeda)
-      });
+      };
     }
 
     function renderMeses(anoTodo) {
@@ -1013,6 +1155,8 @@
     function renderTabela(vendas) {
       const q = S.busca.trim().toLowerCase();
       let lista = q ? vendas.filter(v => Object.values(v).some(x => String(x).toLowerCase().includes(q))) : vendas.slice();
+      lista = lista.filter(passaFiltrosColuna);     // filtros do funil (só a tabela)
+      renderChipsFiltro();
 
       if (S.sortK) {
         const k = S.sortK, d = S.sortDir, col = S.colunas.find(c => c.k === k);
@@ -1032,9 +1176,18 @@
       const ini = (S.pag - 1) * porPag;
 
       const cols = colunasVisiveis();
+      // Clique no nome ordena; o funil ao lado abre o filtro da coluna
       $('thead').innerHTML = cols.map(c => {
         const seta = S.sortK === c.k ? (S.sortDir > 0 ? ' ▲' : ' ▼') : '';
-        return `<th data-k="${esc(c.k)}" class="px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''}">${esc(c.t)}${seta}</th>`;
+        const ativo = !!S.filtrosCol[c.k];
+        return `<th data-k="${esc(c.k)}" class="group px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''}">
+          <span class="inline-flex items-center gap-1">${esc(c.t)}${seta}
+            <button type="button" data-filtro="${esc(c.k)}" aria-label="Filtrar ${esc(c.t)}${ativo ? ' (filtro ativo)' : ''}" title="Filtrar"
+              class="flex rounded p-0.5 ${ativo ? 'text-blue-700 bg-blue-100' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-200 opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100'}">
+              <span class="material-symbols-outlined sm" aria-hidden="true">filter_alt</span>
+            </button>
+          </span>
+        </th>`;
       }).join('');
 
       // data-i = posição em S.lista (usada no duplo clique para abrir a edição)
@@ -1056,6 +1209,238 @@
       $('pagInfo').textContent = lista.length ? `${ini + 1}–${Math.min(ini + porPag, lista.length)} de ${int.format(lista.length)} linhas` : '';
       $('prev').disabled = S.pag <= 1;
       $('next').disabled = S.pag >= pags;
+    }
+
+    // ================= Filtros por coluna (só a tabela) =================
+    // Funil no cabeçalho de cada coluna:
+    //  - coluna com poucos valores diferentes (STATUS, ESN, SEGMENTO, Mês…): lista com caixas de seleção;
+    //  - números, datas e textos livres: um campo com sintaxe curta (ver AJUDA_FILTRO).
+    // Os cards e gráficos de cima não mudam. O Exportar Excel leva o que a tabela mostra.
+    S.filtrosCol = {};          // { campo: { tipo:'lista', excluidos:Set, rotulos:Map, total } | { tipo:'expr', tipoValor, texto, conds } }
+    const LIMITE_LISTA = 40;    // até esse nº de valores diferentes, a coluna vira lista de caixas
+    const chaveValor = v => semAcento(String(v ?? '').trim());
+    const AJUDA_FILTRO = {
+      num: { ex: 'ex.: >=1000', dica: 'Use = != > >= < <=. Exemplos: <b>>=1.000</b>, <b>>=1000 <5000</b> (entre), <b>vazio</b>.' },
+      data: { ex: 'ex.: >=01/10/2026', dica: 'Datas em dd/mm/aaaa com = != > >= < <=. Exemplos: <b>>=01/10/2026</b>, <b>>=01/10/2026 <01/11/2026</b>, <b>vazio</b>.' },
+      texto: { ex: 'ex.: gondolas', dica: 'Só o texto = contém. <b>=texto</b> igual, <b>!texto</b> não contém, <b>!=texto</b> diferente, <b>*</b> curinga (<b>=GONDOLAS*</b>), <b>vazio</b>. Várias condições: separe com <b>;</b>' }
+    };
+    const icn = (nome, cls = 'sm') => `<span class="material-symbols-outlined ${cls}" aria-hidden="true">${nome}</span>`;
+
+    /** Valores diferentes da coluna em todos os dados: [{ ch (chave), t (texto), n (linhas) }] */
+    function valoresColuna(k) {
+      const m = new Map();
+      S.vendas.forEach(v => {
+        const t = String(v[k] ?? '').trim(), ch = chaveValor(t), x = m.get(ch);
+        if (x) x.n++; else m.set(ch, { ch, t, n: 1 });
+      });
+      const arr = [...m.values()];
+      if (k === 'mes') arr.sort((a, b) => MESES.indexOf(a.t) - MESES.indexOf(b.t));
+      else arr.sort((a, b) => (a.ch === '') - (b.ch === '') || a.t.localeCompare(b.t, 'pt-BR'));
+      return arr;
+    }
+    const rotuloValor = (k, x) => x.ch === '' ? '(vazio)' : k === 'mes' ? (NOMES_MES[x.t] || x.t) : x.t;
+
+    function tipoFiltro(c) {
+      if (c.num) return 'num';
+      if (c.data) return 'data';
+      return (c.k === 'mes' || valoresColuna(c.k).length <= LIMITE_LISTA) ? 'lista' : 'texto';
+    }
+
+    // ---- Sintaxe: [operador] valor. Sem operador: igual (número/data) ou contém (texto).
+    const dataFiltro = s => {
+      let m = String(s).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+      if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      m = String(s).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? m[0] : null;
+    };
+    const escRe = s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');      // o * fica de fora: vira curinga
+    const padraoTexto = (bruto, op) => {
+      const corpo = escRe(chaveValor(bruto)).replace(/\*/g, '.*');
+      return new RegExp(op === '=' || op === '!=' ? `^${corpo}$` : corpo);
+    };
+
+    function compilarFiltro(texto, tipo) {
+      const conds = [];
+      texto.split(';').map(p => p.trim()).filter(Boolean).forEach(parte => {
+        // texto: o valor pode ter espaços (uma condição por parte); número/data: ">=1000 <5000" = duas
+        const pedacos = tipo === 'texto'
+          ? [parte.match(/^(>=|<=|!=|<>|>|<|=|!)?\s*(.*)$/)]
+          : [...parte.matchAll(/(>=|<=|!=|<>|>|<|=|!)?\s*([^<>=!\s][^<>=!]*)/g)];
+        pedacos.forEach(p => {
+          let op = p[1] || (tipo === 'texto' ? '~' : '=');
+          if (op === '<>') op = '!=';
+          const bruto = (p[2] || '').trim();
+          if (!bruto) throw new Error(`Falta o valor depois de "${op}".`);
+          if (normalizar(bruto) === 'VAZIO') { conds.push({ op: op === '!' || op === '!=' ? 'cheio' : 'vazio' }); return; }
+          if (tipo === 'num') {
+            const n = numeroBR(bruto);
+            if (n === '') throw new Error(`"${bruto}" não é um número.`);
+            conds.push({ op: op === '!' ? '!=' : op, n });
+          } else if (tipo === 'data') {
+            const d = dataFiltro(bruto);
+            if (!d) throw new Error(`"${bruto}" não é uma data. Use dd/mm/aaaa.`);
+            conds.push({ op: op === '!' ? '!=' : op, d });
+          } else {
+            if (['>', '>=', '<', '<='].includes(op)) throw new Error('Em colunas de texto use só o texto, =, ! ou !=.');
+            conds.push({ op, re: padraoTexto(bruto, op) });
+          }
+        });
+      });
+      if (!conds.length) throw new Error('Digite um filtro ou clique em Limpar.');
+      return conds;
+    }
+
+    const comparar = (a, b, op) => op === '=' ? a === b : op === '!=' ? a !== b
+      : op === '>' ? a > b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b;
+
+    function testarCondicao(val, c, tipo) {
+      const vazio = tipo === 'num' ? !Number(val) : String(val ?? '').trim() === '';
+      if (c.op === 'vazio') return vazio;
+      if (c.op === 'cheio') return !vazio;
+      if (tipo === 'num') {
+        const x = Math.round((Number(val) || 0) * 100), y = Math.round(c.n * 100);   // compara em centavos
+        return comparar(x, y, c.op);
+      }
+      if (tipo === 'data') {
+        const x = String(val || '');
+        if (!/^\d{4}-\d{2}-\d{2}/.test(x)) return c.op === '!=';       // sem data válida: só passa no "diferente"
+        return comparar(x.slice(0, 10), c.d, c.op);
+      }
+      const achou = c.re.test(chaveValor(val));
+      return c.op === '!' || c.op === '!=' ? !achou : achou;
+    }
+
+    function passaFiltrosColuna(v) {
+      return Object.entries(S.filtrosCol).every(([k, f]) => f.tipo === 'lista'
+        ? !f.excluidos.has(chaveValor(v[k]))
+        : f.conds.every(c => testarCondicao(v[k], c, f.tipoValor)));
+    }
+
+    // ---- Etiquetas dos filtros ativos (aparecem em cima da tabela, inclusive de colunas escondidas)
+    function textoEtiqueta(k, f) {
+      const c = S.colunas.find(x => x.k === k), t = c ? c.t : k;
+      if (f.tipo === 'expr') return `${t}: ${f.texto}`;
+      const fora = [...f.excluidos];
+      if (fora.length <= 2) return `${t} ≠ ${fora.map(ch => f.rotulos.get(ch) || ch).join(', ')}`;
+      return `${t}: ${f.total - fora.length} de ${f.total} valores`;
+    }
+
+    function renderChipsFiltro() {
+      const ks = Object.keys(S.filtrosCol), box = $('chipsFiltro');
+      box.classList.toggle('hidden', !ks.length);
+      box.classList.toggle('flex', !!ks.length);
+      if (!ks.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `<span class="text-xs font-semibold text-gray-600">Filtros da tabela</span>` +
+        ks.map(k => {
+          const txt = textoEtiqueta(k, S.filtrosCol[k]);
+          return `<span class="inline-flex max-w-full items-center gap-1 rounded-full bg-blue-50 py-0.5 pl-3 pr-1 text-xs font-semibold text-blue-700">
+            <button type="button" data-chip-abrir="${esc(k)}" class="truncate hover:underline" title="Editar filtro">${esc(txt)}</button>
+            <button type="button" data-chip-remover="${esc(k)}" aria-label="Remover filtro: ${esc(txt)}" class="flex rounded-full p-0.5 hover:bg-blue-100">${icn('close')}</button>
+          </span>`;
+        }).join('') +
+        `<button type="button" data-chip-remover="*" class="text-xs font-semibold text-blue-700 hover:underline">Limpar todos</button>
+         <span class="text-xs text-gray-500">Os cards e gráficos acima não mudam.</span>`;
+    }
+
+    // ---- Janela do filtro
+    function fecharFiltro(focarBotao) {
+      const p = $('popFiltro');
+      if (p.hidden) return;
+      p.hidden = true;
+      const k = S.popFiltro && S.popFiltro.k;
+      S.popFiltro = null;
+      if (focarBotao && k) { const b = $('thead').querySelector(`[data-filtro="${CSS.escape(k)}"]`); if (b) b.focus(); }
+    }
+
+    function aplicarFiltro(k, f) {
+      if (f) S.filtrosCol[k] = f; else delete S.filtrosCol[k];
+      S.pag = 1;
+      renderTabela(filtradas());
+    }
+
+    function abrirFiltro(k, ancora) {
+      const c = S.colunas.find(x => x.k === k);
+      if (!c) return;
+      const tipo = tipoFiltro(c), atual = S.filtrosCol[k], p = $('popFiltro');
+      S.popFiltro = { k, tipo };
+
+      const topo = `
+        <div class="mb-2 flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p id="popFiltroTitulo" class="truncate text-sm font-bold text-gray-900">Filtrar ${esc(c.t)}</p>
+            <p class="text-xs text-gray-500">Afeta só a tabela</p>
+          </div>
+          <button type="button" data-pf="fechar" aria-label="Fechar" class="flex rounded-lg p-1 text-gray-500 hover:bg-gray-100">${icn('close')}</button>
+        </div>`;
+      const rodape = (comAplicar) => `
+        <div class="mt-3 flex justify-end gap-2">
+          <button type="button" data-pf="limpar" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100">Limpar filtro</button>
+          ${comAplicar ? '<button type="button" data-pf="aplicar" class="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-forte">Aplicar</button>' : ''}
+        </div>`;
+
+      if (tipo === 'lista') {
+        const valores = valoresColuna(k);
+        const fora = atual && atual.tipo === 'lista' ? atual.excluidos : new Set();
+        p.innerHTML = topo + `
+          <input type="text" data-pf="busca" placeholder="Buscar valor…" aria-label="Buscar valor" autocomplete="off"
+            class="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-sm">
+          <div class="my-2 flex gap-4 text-xs font-semibold">
+            <button type="button" data-pf="todos" class="text-blue-700 hover:underline">Marcar todos</button>
+            <button type="button" data-pf="nenhum" class="text-blue-700 hover:underline">Desmarcar todos</button>
+          </div>
+          <ul data-pf="lista" class="-mx-1 max-h-60 overflow-y-auto">
+            ${valores.map(x => `
+              <li data-texto="${esc(normalizar(rotuloValor(k, x)))}">
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-sm hover:bg-gray-50">
+                  <input type="checkbox" value="${esc(x.ch)}" data-rotulo="${esc(rotuloValor(k, x))}" ${fora.has(x.ch) ? '' : 'checked'} class="rounded border-gray-300">
+                  <span class="flex-1 truncate ${x.ch === '' ? 'italic text-gray-500' : ''}">${esc(rotuloValor(k, x))}</span>
+                  <span class="text-xs tabular-nums text-gray-500">${int.format(x.n)}</span>
+                </label>
+              </li>`).join('')}
+          </ul>` + rodape(false);
+      } else {
+        const aj = AJUDA_FILTRO[tipo];
+        p.innerHTML = topo + `
+          <input type="text" data-pf="expr" value="${esc(atual && atual.tipo === 'expr' ? atual.texto : '')}" placeholder="${aj.ex}"
+            aria-describedby="popFiltroDica" autocomplete="off" class="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm">
+          <p id="popFiltroErro" class="mt-1.5 hidden text-xs font-medium text-red-700" role="alert"></p>
+          <p id="popFiltroDica" class="mt-1.5 text-xs leading-relaxed text-gray-500">${aj.dica}</p>` + rodape(true);
+      }
+
+      // Posição: logo abaixo do funil (ou acima, se não couber), sem sair da tela
+      p.hidden = false;
+      const r = ancora.getBoundingClientRect();
+      p.style.left = Math.max(8, Math.min(r.left - 8, innerWidth - p.offsetWidth - 8)) + 'px';
+      if (innerHeight - r.bottom < p.offsetHeight + 12 && r.top > p.offsetHeight + 12) { p.style.top = ''; p.style.bottom = (innerHeight - r.top + 6) + 'px'; }
+      else { p.style.bottom = ''; p.style.top = (r.bottom + 6) + 'px'; }
+      (p.querySelector('[data-pf="expr"], [data-pf="busca"]') || p).focus();
+    }
+
+    /** Lista: lê as caixas e aplica na hora (desmarcadas = escondidas). */
+    function aplicarLista() {
+      const { k } = S.popFiltro, caixas = [...$('popFiltro').querySelectorAll('input[type="checkbox"]')];
+      const desmarcadas = caixas.filter(x => !x.checked);
+      if (!desmarcadas.length) return aplicarFiltro(k, null);
+      aplicarFiltro(k, {
+        tipo: 'lista', total: caixas.length,
+        excluidos: new Set(desmarcadas.map(x => x.value)),
+        rotulos: new Map(desmarcadas.map(x => [x.value, x.dataset.rotulo]))
+      });
+    }
+
+    function aplicarExpr() {
+      const { k, tipo } = S.popFiltro, campo = $('popFiltro').querySelector('[data-pf="expr"]'), erro = $('popFiltroErro');
+      const texto = campo.value.trim();
+      if (!texto) { aplicarFiltro(k, null); return fecharFiltro(true); }
+      try {
+        aplicarFiltro(k, { tipo: 'expr', tipoValor: tipo, texto, conds: compilarFiltro(texto, tipo) });
+        fecharFiltro(true);
+      } catch (err) {
+        erro.textContent = err.message;
+        erro.classList.remove('hidden');
+        campo.setAttribute('aria-invalid', 'true');
+        campo.focus();
+      }
     }
 
     // ---------- Colunas visíveis ----------
@@ -1152,12 +1537,66 @@
     });
     $('porPagina').addEventListener('change', e => { e.target.value = S.porPagina; });
     $('thead').addEventListener('click', e => {
+      const funil = e.target.closest('[data-filtro]');
+      if (funil) {                                   // funil: abre/fecha o filtro (não ordena)
+        e.stopPropagation();
+        const k = funil.dataset.filtro;
+        if (S.popFiltro && S.popFiltro.k === k) fecharFiltro(true); else abrirFiltro(k, funil);
+        return;
+      }
       const th = e.target.closest('th'); if (!th) return;
       S.sortDir = S.sortK === th.dataset.k ? -S.sortDir : 1;
       S.sortK = th.dataset.k;
       renderTabela(filtradas());
     });
     $('btnExcel').addEventListener('click', exportarExcel);
+
+    // Janela do filtro por coluna
+    $('popFiltro').addEventListener('click', e => {
+      const b = e.target.closest('[data-pf]');
+      if (!b || !S.popFiltro) return;
+      const acao = b.dataset.pf, p = $('popFiltro');
+      if (acao === 'fechar') fecharFiltro(true);
+      else if (acao === 'limpar') { aplicarFiltro(S.popFiltro.k, null); fecharFiltro(true); }
+      else if (acao === 'aplicar') aplicarExpr();
+      else if (acao === 'todos' || acao === 'nenhum') {      // só os itens visíveis na busca
+        p.querySelectorAll('li:not([hidden]) input[type="checkbox"]').forEach(x => { x.checked = acao === 'todos'; });
+        aplicarLista();
+      }
+    });
+    $('popFiltro').addEventListener('change', e => { if (e.target.type === 'checkbox') aplicarLista(); });
+    $('popFiltro').addEventListener('input', e => {
+      if (e.target.dataset.pf === 'busca') {
+        const q = normalizar(e.target.value);
+        $('popFiltro').querySelectorAll('li[data-texto]').forEach(li => { li.hidden = !!q && !li.dataset.texto.includes(q); });
+      } else if (e.target.dataset.pf === 'expr') {
+        $('popFiltroErro').classList.add('hidden');
+        e.target.removeAttribute('aria-invalid');
+      }
+    });
+    $('popFiltro').addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.stopPropagation(); fecharFiltro(true); }
+      else if (e.key === 'Enter' && e.target.dataset.pf === 'expr') { e.preventDefault(); aplicarExpr(); }
+    });
+    document.addEventListener('mousedown', e => {
+      if (S.popFiltro && !$('popFiltro').contains(e.target) && !e.target.closest('[data-filtro]')) fecharFiltro(false);
+    });
+    addEventListener('scroll', e => { if (S.popFiltro && !$('popFiltro').contains(e.target)) fecharFiltro(false); }, true);
+    addEventListener('resize', () => fecharFiltro(false));
+
+    // Etiquetas: clicar no texto reabre o filtro; o X remove
+    $('chipsFiltro').addEventListener('click', e => {
+      const rem = e.target.closest('[data-chip-remover]');
+      if (rem) {
+        const k = rem.dataset.chipRemover;
+        if (k === '*') S.filtrosCol = {}; else delete S.filtrosCol[k];
+        fecharFiltro(false); S.pag = 1; renderTabela(filtradas());
+        return;
+      }
+      const abr = e.target.closest('[data-chip-abrir]');
+      if (abr) { e.stopPropagation(); abrirFiltro(abr.dataset.chipAbrir, abr); }
+    });
+
     $('convPor').addEventListener('click', e => {
       const b = e.target.closest('button[data-por]');
       if (!b || b.dataset.por === S.convPor) return;

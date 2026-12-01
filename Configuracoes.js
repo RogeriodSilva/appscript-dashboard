@@ -111,6 +111,10 @@ function removerItemLista(chave, valor) {
 
 /** Aba LISTA + nº da coluna (1-based) cujo cabeçalho normalizado é `chave` + valores da linha 2 em diante. */
 function colunaLista_(ss, chave) {
+  const atual = lerListas_(ss)[chave];
+  if (atual && atual.origem === 'HIERARQUIA') {
+    throw new Error(`${atual.nome} vêm da aba ${CONFIG.ABAS_HIERARQUIA[0]}. Altere direto nela.`);
+  }
   const sh = ss.getSheetByName(CONFIG.ABA_LISTA);
   if (!sh) throw new Error(`A aba ${CONFIG.ABA_LISTA} não existe.`);
   const largura = sh.getLastColumn();

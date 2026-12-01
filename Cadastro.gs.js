@@ -20,6 +20,7 @@ function getFormularioConfig() {
   return {
     colunas: colunasModelo_(ss),
     listas: lerListas_(ss),
+    hierarquia: lerHierarquia_(ss),     // ao escolher o ESN, o formulário preenche o GSN
     listasPorCampo: LISTAS_POR_CAMPO,
     camposNumericos: CAMPOS_NUMERICOS,
     camposData: CAMPOS_DATA,
@@ -165,6 +166,14 @@ function gerarModeloImportacao() {
     const colListaPorChave = {};
     if (src) {
       const lv = src.getDataRange().getValues();
+      // ESNs/GSNs/GESNs: no modelo, a coluna da LISTA recebe os nomes da aba HIERARQUIA
+      Object.keys(cfg.listas).forEach(chave => {
+        const l = cfg.listas[chave];
+        const c = lv[0].findIndex(h => normalizar_(h) === chave);
+        if (l.origem !== 'HIERARQUIA' || c < 0) return;
+        while (lv.length < l.itens.length + 1) lv.push(lv[0].map(() => ''));
+        for (let r = 1; r < lv.length; r++) lv[r][c] = l.itens[r - 1] || '';
+      });
       lista.getRange(1, 1, lv.length, lv[0].length).setValues(lv);
       lista.getRange(1, 1, 1, lv[0].length).setFontWeight('bold').setBackground('#1e3a5f').setFontColor('#ffffff');
       lv[0].forEach((h, c) => {

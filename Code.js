@@ -24,6 +24,9 @@ const CONFIG = {
   TITULO: 'Dashboard de Vendas',
   ABAS_MESES: ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'],
   ABA_LISTA: 'LISTA',
+  // Aba com a hierarquia GESN > GSN > ESN (de onde vêm os nomes de ESN, GSN e GESN).
+  // Aceita os dois jeitos de escrever o nome da aba.
+  ABAS_HIERARQUIA: ['HIERARQUIA', 'HIERAQUIA'],
   TEXTO_CABECALHO: 'RAZAOSOCIAL',  // usado para achar a linha de cabeçalho (sem acento/espaço)
   TEXTO_FIM: 'SUBTOTAIS',          // linha que marca o fim da tabela de vendas
   // RECORRENTE = SMS + SAAS + CLOUD + SERV. RECORRENTE (comparado com a META)
@@ -132,6 +135,7 @@ function getDashboardData(forcar) {
     camposData: CAMPOS_DATA,
     meses: meses,
     listas: lerListas_(ss),
+    hierarquia: lerHierarquia_(ss),
     atualizadoEm: new Date().toISOString()
   };
 
@@ -224,23 +228,103 @@ function valorAoLado_(values, inicio, rotulo) {
   return 0;
 }
 
-/** Aba LISTA: cada coluna é uma lista (cabeçalho na linha 1). */
+/**
+ * Aba LISTA: cada coluna é uma lista (cabeçalho na linha 1).
+ * ESNs, GSNs e GESNs vêm da aba HIERARQUIA (quando ela existe) e substituem as colunas da LISTA;
+ * essas listas têm origem: 'HIERARQUIA' e não são editadas pelo dashboard.
+ */
 function lerListas_(ss) {
-  const sh = ss.getSheetByName(CONFIG.ABA_LISTA);
-  if (!sh) return {};
-  const values = sh.getDataRange().getValues();
   const listas = {};
-  values[0].forEach((h, c) => {
-    const nome = String(h).trim();
-    if (!nome) return;
-    const itens = [];
-    for (let r = 1; r < values.length; r++) {
-      const v = String(values[r][c]).trim();
-      if (v && itens.indexOf(v) < 0) itens.push(v);
-    }
-    listas[normalizar_(nome)] = { nome: nome, itens: itens };
-  });
+  const sh = ss.getSheetByName(CONFIG.ABA_LISTA);
+  if (sh) {
+    const values = sh.getDataRange().getValues();
+    values[0].forEach((h, c) => {
+      const nome = String(h).trim();
+      if (!nome) return;
+      const itens = [];
+      for (let r = 1; r < values.length; r++) {
+        const v = String(values[r][c]).trim();
+        if (v && itens.indexOf(v) < 0) itens.push(v);
+      }
+      listas[normalizar_(nome)] = { nome: nome, itens: itens };
+    });
+  }
+  const h = lerHierarquia_(ss);
+  if (h) {
+    const lista = (nome, itens) => ({ nome: nome, itens: itens, origem: 'HIERARQUIA' });
+    listas.GESNS = lista('GESNs', h.gesn.map(x => x.nome));
+    listas.GSNS = lista('GSNs', h.gsn.map(x => x.nome));
+    listas.ESNS = lista('ESNs', h.esn.map(x => x.nome));
+  }
   return listas;
+}
+
+/** Aba da hierarquia (HIERARQUIA ou HIERAQUIA), ou null. */
+function abaHierarquia_(ss) {
+  return ss.getSheets().filter(s => CONFIG.ABAS_HIERARQUIA.indexOf(normalizar_(s.getName())) >= 0)[0] || null;
+}
+
+/**
+ * Aba HIERARQUIA: três tabelas lado a lado, cada uma com o cabeçalho do nível
+ * (GESN | GSN | ESN) e, no GSN e no ESN, uma coluna "Representante" = o nível de cima.
+ *   GESN  Email  |  GSN  Email  Representante(GESN)  |  ESN  Email  Representante(GSN)
+ * Retorna { aba, gesn: [{nome, email}], gsn: [{nome, email, gesn}], esn: [{nome, email, gsn}] } ou null se a aba não existir.
+ */
+function lerHierarquia_(ss) {
+  const t = hierarquiaPlanilha_(ss);
+  if (!t) return null;
+  const ler = (nivel, chaveRep) => {
+    const b = t.blocos[nivel], out = [], vistos = {};
+    if (!b) return out;
+    for (let r = t.linha + 1; r < t.values.length; r++) {
+      const nome = String(t.values[r][b.col]).trim();
+      if (!nome || vistos[nome.toUpperCase()]) continue;
+      vistos[nome.toUpperCase()] = true;
+      const item = { nome: nome, email: b.email >= 0 ? String(t.values[r][b.email]).trim() : '' };
+      if (chaveRep) item[chaveRep] = b.rep >= 0 ? String(t.values[r][b.rep]).trim() : '';
+      out.push(item);
+    }
+    return out;
+  };
+  return { aba: t.sh.getName(), gesn: ler('gesn'), gsn: ler('gsn', 'gesn'), esn: ler('esn', 'gsn') };
+}
+
+/**
+ * Estrutura da aba HIERARQUIA (usada na leitura e na edição — Hierarquia.js).
+ * Retorna { sh, values, linha (cabeçalho, 0-based), blocos: { gesn, gsn, esn } } ou null.
+ * Cada bloco: { col (nome), email, rep (Representante) — -1 se não tiver —, ini, fim (colunas do bloco) } — 0-based.
+ */
+function hierarquiaPlanilha_(ss) {
+  const sh = abaHierarquia_(ss);
+  if (!sh) return null;
+  const values = sh.getDataRange().getValues();
+
+  // Linha de cabeçalho: a 1ª (nas 5 primeiras) que tem GSN e ESN
+  const linha = values.slice(0, 5).findIndex(r => {
+    const n = r.map(normalizar_);
+    return n.indexOf('GSN') >= 0 && n.indexOf('ESN') >= 0;
+  });
+  if (linha < 0) return null;
+  const cab = values[linha].map(normalizar_);
+  const col = { gesn: cab.indexOf('GESN'), gsn: cab.indexOf('GSN'), esn: cab.indexOf('ESN') };
+  const inicios = [col.gesn, col.gsn, col.esn].filter(c => c >= 0).sort((a, b) => a - b);
+
+  const blocos = {};
+  Object.keys(col).forEach(nivel => {
+    const c = col[nivel];
+    if (c < 0) { blocos[nivel] = null; return; }
+    // O bloco vai até a última coluna com título antes do próximo bloco (pula a coluna vazia de separação)
+    let fim = (inicios.filter(x => x > c)[0] || cab.length) - 1;
+    while (fim > c && !cab[fim]) fim--;
+    // "Email" e "Representante" (o nível de cima) do bloco
+    let rep = -1, email = -1;
+    for (let k = c + 1; k <= fim; k++) {
+      if (rep < 0 && cab[k] === 'REPRESENTANTE') rep = k;
+      if (email < 0 && (cab[k] === 'EMAIL' || cab[k] === 'EMAILS')) email = k;
+    }
+    blocos[nivel] = { col: c, rep: rep, email: email, ini: c, fim: fim };
+  });
+  return { sh: sh, values: values, linha: linha, blocos: blocos };
 }
 
 // ------------------------------------------------------------------ Utilitários

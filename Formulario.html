@@ -76,7 +76,7 @@
 <!-- ============ Modal: Configurações ============ -->
 <div id="mdConfig" role="dialog" aria-modal="true" aria-labelledby="cfgTitulo" aria-describedby="cfgSub"
   class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
-  <form id="frmConfig" tabindex="-1" class="relative w-full max-w-3xl my-6 bg-surface rounded-2xl shadow-xl focus:outline-none" novalidate>
+  <form id="frmConfig" tabindex="-1" class="relative w-full max-w-5xl my-6 bg-surface rounded-2xl shadow-xl focus:outline-none" novalidate>
     <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
       <div>
         <h2 id="cfgTitulo" class="text-lg font-semibold">Configurações</h2>
@@ -104,6 +104,26 @@
         <div id="cfgErro" class="hidden mt-3 p-3 rounded-lg bg-red-50 text-sm text-red-700"></div>
       </section>
 
+      <!-- Hierarquia (aba HIERARQUIA): GESN > GSN > ESN -->
+      <section>
+        <h3 class="text-sm font-semibold text-gray-800">Hierarquia</h3>
+        <p class="text-xs text-gray-500 mt-0.5 mb-3">GESN › GSN › ESN, gravada na aba HIERARQUIA. Abra um nome na seta para ver quem está abaixo dele. Os botões de cada linha adicionam abaixo, editam ou removem.</p>
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <div class="relative flex-1 min-w-[12rem]">
+            <span class="material-symbols-outlined sm absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true">search</span>
+            <input id="hierBusca" type="search" placeholder="Buscar nome ou e-mail…" autocomplete="off" aria-label="Buscar na hierarquia"
+              class="w-full rounded-lg border border-gray-300 py-1.5 pl-8 pr-2 text-sm">
+          </div>
+          <button type="button" id="hierAbrirTudo" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100">Abrir tudo</button>
+          <button type="button" id="hierRecolher" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-100">Recolher</button>
+          <button type="button" id="hierNovoGesn" class="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent-forte">
+            <span class="material-symbols-outlined sm" aria-hidden="true">add</span>Novo GESN</button>
+        </div>
+        <p id="hierResumo" class="mb-1.5 text-xs text-gray-500"></p>
+        <div id="cfgHier" role="tree" aria-label="Hierarquia GESN, GSN e ESN"
+          class="max-h-[26rem] overflow-y-auto rounded-2xl border border-gray-200 p-1.5"></div>
+      </section>
+
       <!-- Listas (aba LISTA) -->
       <section>
         <h3 class="text-sm font-semibold text-gray-800">Listas</h3>
@@ -118,6 +138,23 @@
   </form>
 </div>
 
+<!-- ============ Modal: Gráfico ampliado (aberto pelo Index.html com abrirModalGrafico) ============ -->
+<div id="mdGrafico" role="dialog" aria-modal="true" aria-labelledby="grafTitulo" aria-describedby="grafSub"
+  class="hidden fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto">
+  <div tabindex="-1" class="relative w-full max-w-6xl my-6 bg-surface rounded-2xl shadow-xl focus:outline-none">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+      <div>
+        <h2 id="grafTitulo" class="text-lg font-semibold"></h2>
+        <p id="grafSub" class="text-xs text-gray-500"></p>
+      </div>
+      <button type="button" data-fechar class="flex p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Fechar"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+    </div>
+    <div class="px-6 py-5 max-h-[75vh] overflow-y-auto">
+      <div id="grafCaixa" class="relative"><canvas id="chGrande" role="img"></canvas></div>
+    </div>
+  </div>
+</div>
+
 <!-- Aviso rápido -->
 <div id="fxToast" class="hidden fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-2xl shadow-lg text-sm text-white"></div>
 
@@ -126,7 +163,7 @@
   // ---------------- Configuração ----------------
   const SECOES = [
     ['Identificação',       ['mes', 'classif', 'status', 'chamado', 'proposta', 'oportunidade', 'opCrm', 'codCliente', 'razaoSocial']],
-    ['Equipe',              ['esn', 'gsn', 'arquiteto', 'segmento']],
+    ['Equipe',              ['gsn', 'esn', 'arquiteto', 'segmento']],   // GSN antes: ele filtra os ESNs
     ['Produto e valores',   ['produto', 'cdu', 'sms', 'saas', 'cloud', 'servRecorrente', 'saastizado', 'servico']],
     ['Outras informações',  ['carCupDesc', 'origem', 'carencia', 'responsavel', 'dataChegada', 'dataUpload', 'obs', 'info']]
   ];
@@ -134,29 +171,18 @@
   let CFG = null;           // vem de getFormularioConfig()
   let importaveis = [];     // linhas válidas da importação
 
-  // $, esc, normalizar, MESES e NOMES_MES_LONGO vêm do Comum.html
+  // $, esc, normalizar, numeroBR, MESES e NOMES_MES_LONGO vêm do Comum.html
   const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   /** Ícone Material Symbols (o nome precisa estar em icon_names, no <head> do Index.html). */
   const icone = (nome, cls = '') => `<span class="material-symbols-outlined ${cls}" aria-hidden="true">${nome}</span>`;
   const ROTULO_MODELO = icone('download') + 'Baixar modelo .xlsx';
   $('btnModelo').innerHTML = ROTULO_MODELO;
 
-  /** "R$ 1.500,50" | "1500.5" | 1500.5 -> 1500.5 */
-  function numeroBR(v) {
-    if (typeof v === 'number') return v;
-    let s = String(v ?? '').replace(/[R$\s]/g, '');
-    if (!s) return '';
-    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-    else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');   // "10.000" = dez mil
-    const n = parseFloat(s);
-    return isNaN(n) ? '' : n;
-  }
-
   // ---------------- Modal helpers ----------------
   // Acessibilidade: o modal aberto prende o foco (Tab/Shift+Tab circulam dentro dele), o dashboard
   // atrás fica "inert" (não recebe foco nem clique), Esc ou clique fora fecham, e ao fechar o foco
   // volta para o botão que abriu.
-  const MODAIS = ['mdVenda', 'mdImport', 'mdConfig'];
+  const MODAIS = ['mdVenda', 'mdImport', 'mdConfig', 'mdGrafico'];
   const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
                    'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   let modalAberto = null;   // id do modal aberto
@@ -199,6 +225,9 @@
       if (el) el.focus();
     }, 0);
   }
+
+  /** Abre o modal do gráfico ampliado; o Index.html preenche título e desenha o gráfico. */
+  window.abrirModalGrafico = () => abrir('mdGrafico');
 
   document.querySelectorAll('[data-fechar]').forEach(b => b.addEventListener('click', fechar));
   $('fxOverlay').addEventListener('click', fechar);
@@ -305,6 +334,54 @@
       i.addEventListener('input', atualizarFormulas);
       i.addEventListener('blur', () => { const n = numeroBR(i.value); if (n !== '') i.value = n.toLocaleString('pt-BR', { minimumFractionDigits: 2 }); });
     });
+
+    ligarGsnEsn();
+  }
+
+  /**
+   * GSN > ESN no formulário (hierarquia da aba HIERARQUIA):
+   *  - escolhido o GSN, o select de ESN mostra só os ESNs dele (sem GSN: todos);
+   *  - escolhido um ESN com o GSN vazio, o GSN é preenchido.
+   */
+  function ligarGsnEsn() {
+    const f = $('frmVenda'), selGsn = f.elements['gsn'], selEsn = f.elements['esn'];
+    if (!selGsn || !selEsn || selEsn.tagName !== 'SELECT' || !CFG.hierarquia) return;
+    const todos = opcoesLista('esn') || [];
+    const up = s => String(s || '').trim().toUpperCase();
+
+    // manter = true: o ESN atual continua escolhido mesmo que não seja do GSN (edição de venda antiga)
+    function filtrarEsn(manter) {
+      const g = up(selGsn.value), atual = selEsn.value;
+      const doGsn = g ? CFG.hierarquia.esn.filter(x => up(x.gsn) === g).map(x => x.nome) : todos;
+      const lista = g && !doGsn.length ? todos : doGsn;   // GSN fora da hierarquia: mostra todos
+      const ficar = atual && (manter || lista.some(n => up(n) === up(atual)));
+      selEsn.innerHTML = `<option value="">${g && doGsn.length ? `Selecione… (${doGsn.length} do GSN)` : 'Selecione…'}</option>` +
+        lista.map(n => `<option value="${esc(n.trim())}">${esc(n)}</option>`).join('');
+      if (ficar) {
+        if (![...selEsn.options].some(o => up(o.value) === up(atual))) selEsn.add(new Option(`${atual} (fora do GSN)`, atual));
+        selEsn.value = [...selEsn.options].find(o => up(o.value) === up(atual)).value;
+      } else selEsn.value = '';
+    }
+
+    selGsn.addEventListener('change', () => filtrarEsn(false));
+    selEsn.addEventListener('change', () => {
+      if (selGsn.value) return;
+      const gsn = gsnDoEsn(selEsn.value);
+      if (!gsn) return;
+      const opcao = [...selGsn.options].find(o => up(o.value) === up(gsn));
+      if (!opcao) selGsn.add(new Option(gsn, gsn));
+      selGsn.value = opcao ? opcao.value : gsn;
+      filtrarEsn(true);
+    });
+    f._filtrarEsn = filtrarEsn;   // a edição chama depois de preencher o GSN
+  }
+
+  /** GSN do ESN segundo a aba HIERARQUIA ('' se o ESN não estiver lá). */
+  function gsnDoEsn(esn) {
+    const h = CFG.hierarquia;
+    const alvo = String(esn || '').trim().toUpperCase();
+    const item = h && alvo ? h.esn.find(x => x.nome.toUpperCase() === alvo) : null;
+    return item ? item.gsn : '';
   }
 
   /** Mostra o SAASTIZADO em tempo real (mesma fórmula da planilha). */
@@ -416,6 +493,7 @@
           el.add(new Option(`${texto} (fora da lista)`, texto));
         }
         el.value = texto;
+        if (campo === 'gsn' && f._filtrarEsn) f._filtrarEsn(true);   // ESN vem depois: lista do GSN
         return;
       }
       if (el.hasAttribute('data-num')) { el.value = val ? fmtNum(val) : ''; return; }
@@ -638,6 +716,8 @@
       return `<option value="${esc(m.aba)}" ${m.aba === padrao ? 'selected' : ''}>${esc(i >= 0 ? NOMES_MES_LONGO[i] : m.aba)}</option>`;
     }).join('');
     preencherMeta();
+    HT.editor = null;
+    montarHierarquiaCfg();
     montarListas();
     abrir('mdConfig');
     $('cfgMeta').focus();
@@ -678,6 +758,289 @@
       .salvarMeta(aba, valor);
   });
 
+  // ---------- Hierarquia (aba HIERARQUIA): árvore GESN › GSN › ESN ----------
+  // Cada linha: seta para abrir, tipo, nome + e-mail, quantos tem abaixo e os botões
+  // "+ (nível de baixo)", editar e remover. Editar/adicionar abre um formulário logo abaixo da linha.
+  // Tudo grava direto na aba (Hierarquia.js).
+  const NIVEIS_H = {
+    gesn: { t: 'GESN', pai: null, filho: 'gsn', cor: 'bg-blue-100 text-blue-700' },
+    gsn: { t: 'GSN', pai: 'gesn', filho: 'esn', cor: 'bg-green-50 text-green-700' },
+    esn: { t: 'ESN', pai: 'gsn', filho: null, cor: 'bg-amber-50 text-amber-700' }
+  };
+  // abertos: nós expandidos · editor: { modo: 'novo' | 'editar', nivel, nome, pai } · busca: texto normalizado
+  const HT = { abertos: new Set(), editor: null, busca: '' };
+  const upH = s => String(s || '').trim().toUpperCase();
+  const hier = () => (S.dados && S.dados.hierarquia) || null;
+  const chaveH = (nivel, nome) => nivel + ':' + upH(nome);
+  const itemH = (nivel, nome) => hier()[nivel].find(x => upH(x.nome) === upH(nome));
+  const filhosH = (nivel, nome) => {
+    const f = NIVEIS_H[nivel].filho;
+    return f ? hier()[f].filter(x => upH(x[nivel]) === upH(nome)) : [];
+  };
+  const casaBusca = x => !HT.busca || normalizar(x.nome).includes(HT.busca) || normalizar(x.email).includes(HT.busca);
+  const BTN_LINHA = 'inline-flex items-center gap-1 h-7 px-1.5 rounded-md text-xs font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-40';
+  const BTN_LINHA_PERIGO = 'inline-flex items-center gap-1 h-7 px-1.5 rounded-md text-xs font-medium text-gray-600 hover:bg-red-50 hover:text-red-700';
+  const recuo = prof => `padding-left:${prof * 1.5 + 0.25}rem`;
+
+  /** Formulário de adicionar/editar, mostrado logo abaixo da linha. */
+  function editorH(prof) {
+    const e = HT.editor, n = NIVEIS_H[e.nivel];
+    const x = e.modo === 'editar' ? itemH(e.nivel, e.nome) || {} : {};
+    const paiAtual = e.modo === 'editar' ? (x[n.pai] || '') : (e.pai || '');
+    let opcoes = '';
+    if (n.pai) {
+      const pais = hier()[n.pai];
+      opcoes = pais.map(p => `<option value="${esc(p.nome)}" ${upH(p.nome) === upH(paiAtual) ? 'selected' : ''}>${esc(p.nome)}</option>`).join('');
+      if (!pais.some(p => upH(p.nome) === upH(paiAtual))) {
+        opcoes = `<option value="" selected>${paiAtual ? esc(paiAtual) + ' (não existe na aba)' : 'Escolha…'}</option>` + opcoes;
+      }
+    }
+    const titulo = e.modo === 'novo'
+      ? `Novo ${n.t}${paiAtual ? ` em ${esc(paiAtual)}` : ''}`
+      : `Editar ${n.t} · ${esc(x.nome || e.nome)}`;
+    const filhos = e.modo === 'editar' && n.filho ? filhosH(e.nivel, e.nome).length : 0;
+    return `
+      <div data-editor class="my-1 rounded-xl border border-blue-300 bg-blue-50 p-3" style="margin-left:${prof * 1.5 + 1.75}rem">
+        <p class="text-sm font-semibold text-gray-800 mb-2">${titulo}</p>
+        <div class="grid grid-cols-1 ${n.pai ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2">
+          <label class="text-xs font-medium text-gray-600">Nome *
+            <input data-campo="nome" value="${esc(x.nome || '')}" maxlength="200" autocomplete="off"
+              class="mt-1 w-full rounded-lg border border-gray-300 bg-surface px-2 py-1.5 text-sm"></label>
+          <label class="text-xs font-medium text-gray-600">E-mail
+            <input data-campo="email" type="email" value="${esc(x.email || '')}" maxlength="200" autocomplete="off" placeholder="opcional"
+              class="mt-1 w-full rounded-lg border border-gray-300 bg-surface px-2 py-1.5 text-sm"></label>
+          ${n.pai ? `<label class="text-xs font-medium text-gray-600">${NIVEIS_H[n.pai].t} (nível de cima)
+            <select data-campo="pai" class="mt-1 w-full rounded-lg border border-gray-300 bg-surface px-2 py-1.5 text-sm">${opcoes}</select></label>` : ''}
+        </div>
+        ${filhos ? `<p class="mt-2 text-xs text-gray-500">Se trocar o nome, os ${filhos} ${NIVEIS_H[n.filho].t}s abaixo dele passam a apontar para o nome novo. As vendas antigas continuam com o nome antigo.</p>` : ''}
+        <p data-erro class="hidden mt-2 text-xs font-medium text-red-700"></p>
+        <div class="mt-3 flex justify-end gap-2">
+          <button type="button" data-acao="cancelar" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-surface hover:bg-gray-100">Cancelar</button>
+          <button type="button" data-acao="salvar" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent-forte disabled:opacity-40">${e.modo === 'novo' ? 'Adicionar' : 'Salvar'}</button>
+        </div>
+      </div>`;
+  }
+
+  /** Um nó da árvore e (se aberto) os filhos. paiCasou: o pai bateu com a busca, então mostra tudo abaixo. */
+  function noH(nivel, x, prof, paiCasou, orfao) {
+    const n = NIVEIS_H[nivel];
+    const casou = paiCasou || casaBusca(x);
+    const filhos = filhosH(nivel, x.nome);
+    const htmlFilhos = filhos.map(f => noH(n.filho, f, prof + 1, casou)).join('');
+    if (!casou && !htmlFilhos) return '';
+    const e = HT.editor;
+    const novoAqui = e && e.modo === 'novo' && e.nivel === n.filho && upH(e.pai) === upH(x.nome);
+    const editandoAqui = e && e.modo === 'editar' && e.nivel === nivel && upH(e.nome) === upH(x.nome);
+    const aberto = HT.busca ? !!htmlFilhos : (HT.abertos.has(chaveH(nivel, x.nome)) || novoAqui);
+
+    let qtd = '';
+    if (nivel === 'gesn') qtd = `${filhos.length} GSN · ${filhos.reduce((s, g) => s + filhosH('gsn', g.nome).length, 0)} ESN`;
+    else if (nivel === 'gsn') qtd = `${filhos.length} ESN`;
+
+    const linha = `
+      <div class="flex items-center gap-2 rounded-lg py-1.5 pr-1.5 hover:bg-gray-50 ${editandoAqui ? 'bg-blue-50' : ''}" style="${recuo(prof)}">
+        ${filhos.length
+          ? `<button type="button" data-acao="alternar" aria-label="${aberto ? 'Recolher' : 'Abrir'} ${esc(x.nome)}"
+              class="flex shrink-0 p-0.5 rounded text-gray-500 hover:bg-gray-100">
+              <span class="material-symbols-outlined sm transition-transform ${aberto ? '' : '-rotate-90'}" aria-hidden="true">expand_more</span></button>`
+          : '<span class="w-6 shrink-0"></span>'}
+        <span class="shrink-0 w-11 rounded px-1 py-0.5 text-center text-[10px] font-bold ${n.cor}">${n.t}</span>
+        <div class="min-w-0 flex-1">
+          <p class="flex items-center gap-1 text-sm font-semibold">
+            <span class="truncate">${esc(x.nome)}</span>
+            ${orfao ? `<span title="${NIVEIS_H[n.pai].t} “${esc(x[n.pai] || 'vazio')}” não existe na aba">${icone('warning', 'sm text-amber-700')}</span>` : ''}
+          </p>
+          <p class="truncate text-xs ${x.email && x.email !== '-' ? 'text-gray-500' : 'text-gray-400 italic'}">${x.email && x.email !== '-' ? esc(x.email) : 'sem e-mail'}</p>
+        </div>
+        ${qtd ? `<span class="hidden sm:inline whitespace-nowrap text-xs text-gray-400 tabular-nums">${qtd}</span>` : ''}
+        <div class="flex shrink-0 items-center gap-0.5">
+          ${n.filho ? `<button type="button" data-acao="novo" title="Adicionar ${NIVEIS_H[n.filho].t} em ${esc(x.nome)}" class="${BTN_LINHA}">
+            ${icone('add', 'sm')}<span class="hidden md:inline">${NIVEIS_H[n.filho].t}</span></button>` : ''}
+          <button type="button" data-acao="editar" title="Editar ${esc(x.nome)}" aria-label="Editar ${esc(x.nome)}" class="${BTN_LINHA}">${icone('edit', 'sm')}</button>
+          <button type="button" data-acao="remover" title="Remover ${esc(x.nome)}" aria-label="Remover ${esc(x.nome)}" class="${BTN_LINHA_PERIGO}">${icone('delete', 'sm')}</button>
+        </div>
+      </div>`;
+
+    return `
+      <div role="treeitem" aria-level="${prof + 1}" ${filhos.length ? `aria-expanded="${aberto}"` : ''}
+        data-nivel="${nivel}" data-nome="${esc(x.nome)}">
+        ${linha}
+        ${editandoAqui || novoAqui ? editorH(prof) : ''}
+        ${aberto && htmlFilhos ? `<div role="group">${htmlFilhos}</div>` : ''}
+      </div>`;
+  }
+
+  /** foco: { nivel, nome } — devolve o foco ao botão "editar" dessa linha depois de redesenhar. */
+  function montarHierarquiaCfg(foco) {
+    const h = hier();
+    const botoes = ['hierBusca', 'hierAbrirTudo', 'hierRecolher', 'hierNovoGesn'];
+    botoes.forEach(id => $(id).disabled = !h);
+    if (!h) {
+      $('hierResumo').textContent = '';
+      $('cfgHier').innerHTML = '<p class="px-3 py-4 text-sm text-gray-500">A aba HIERARQUIA não foi encontrada (ou não tem os cabeçalhos GESN, GSN e ESN).</p>';
+      return;
+    }
+    const gesns = new Set(h.gesn.map(x => upH(x.nome))), gsns = new Set(h.gsn.map(x => upH(x.nome)));
+    const e = HT.editor;
+    let html = e && e.modo === 'novo' && e.nivel === 'gesn' ? editorH(-1) : '';
+    html += h.gesn.map(x => noH('gesn', x, 0, false)).join('');
+
+    // Quem aponta para um nível de cima que não existe na aba
+    const orfaos = h.gsn.filter(x => !gesns.has(upH(x.gesn))).map(x => noH('gsn', x, 0, false, true)).join('') +
+                   h.esn.filter(x => !gsns.has(upH(x.gsn))).map(x => noH('esn', x, 0, false, true)).join('');
+    if (orfaos) html += `
+      <div class="mt-2 border-t border-gray-200 pt-2">
+        <p class="flex items-center gap-1 px-2 text-xs font-semibold text-amber-700">${icone('warning', 'sm')}Sem nível de cima</p>
+        <p class="px-2 pb-1 text-xs text-gray-500">O GESN/GSN informado na aba não existe. Use editar para escolher um.</p>
+        ${orfaos}
+      </div>`;
+
+    $('cfgHier').innerHTML = html || `<p class="px-3 py-4 text-sm text-gray-500">${HT.busca ? 'Nada encontrado.' : 'A hierarquia está vazia. Comece por “Novo GESN”.'}</p>`;
+    $('hierResumo').textContent = `${h.gesn.length} GESN · ${h.gsn.length} GSN · ${h.esn.length} ESN`;
+
+    const ed = $('cfgHier').querySelector('[data-editor]');
+    if (ed) { ed.scrollIntoView({ block: 'nearest' }); ed.querySelector('[data-campo="nome"]').focus(); return; }
+    if (foco) {
+      const no = $('cfgHier').querySelector(`[data-nivel="${foco.nivel}"][data-nome="${CSS.escape(foco.nome)}"]`);
+      const btn = no && no.querySelector(`:scope > div button[data-acao="${foco.acao || 'editar'}"]`);
+      if (btn) { btn.focus(); btn.scrollIntoView({ block: 'nearest' }); }
+    }
+  }
+
+  /** Abre os níveis de cima do item, para ele ficar visível. */
+  function abrirAte(nivel, nome) {
+    const pai = NIVEIS_H[nivel].pai;
+    const x = pai && itemH(nivel, nome);
+    if (!x || !x[pai]) return;
+    HT.abertos.add(chaveH(pai, x[pai]));
+    abrirAte(pai, x[pai]);
+  }
+
+  /** Nova hierarquia vinda do servidor: atualiza listas, GESN das vendas, filtros e formulário. */
+  function aplicarHierarquia(h) {
+    S.dados.hierarquia = h;
+    const lista = (nome, arr) => ({ nome, itens: arr.map(x => x.nome), origem: 'HIERARQUIA' });
+    S.dados.listas.GESNS = lista('GESNs', h.gesn);
+    S.dados.listas.GSNS = lista('GSNs', h.gsn);
+    S.dados.listas.ESNS = lista('ESNs', h.esn);
+    CFG = null;                      // o formulário de venda recarrega a hierarquia
+    montarHierarquia(h);             // GESN de cada venda (Index.html)
+    montarFiltros();
+    render();
+  }
+
+  function chamarHier(fn, args, ok, nivel, nome) {
+    $('cfgHier').querySelectorAll('button, input, select').forEach(el => el.disabled = true);
+    google.script.run
+      .withSuccessHandler(h => {
+        const eraAberto = HT.editor && HT.editor.modo === 'editar' && HT.abertos.has(chaveH(nivel, HT.editor.nome));
+        HT.editor = null;
+        aplicarHierarquia(h);
+        if (nome && itemH(nivel, nome)) {
+          if (eraAberto) HT.abertos.add(chaveH(nivel, nome));   // renomeado: continua aberto
+          abrirAte(nivel, nome);
+        }
+        montarHierarquiaCfg(nome && itemH(nivel, nome) ? { nivel, nome } : null);
+        toast(ok);
+      })
+      .withFailureHandler(err => {
+        $('cfgHier').querySelectorAll('button, input, select').forEach(el => el.disabled = false);
+        const msg = err.message || String(err);
+        const erro = $('cfgHier').querySelector('[data-editor] [data-erro]');
+        if (erro) { erro.textContent = msg; erro.classList.remove('hidden'); }
+        else { montarHierarquiaCfg(); toast(msg, false); }
+      })[fn](...args);
+  }
+
+  function salvarEditorH() {
+    const e = HT.editor, n = NIVEIS_H[e.nivel], ed = $('cfgHier').querySelector('[data-editor]');
+    const nome = ed.querySelector('[data-campo="nome"]').value.trim().replace(/\s+/g, ' ');
+    const email = ed.querySelector('[data-campo="email"]').value.trim();
+    const pai = n.pai ? ed.querySelector('[data-campo="pai"]').value : '';
+    const erro = msg => { const p = ed.querySelector('[data-erro]'); p.textContent = msg; p.classList.remove('hidden'); };
+    if (!nome) { ed.querySelector('[data-campo="nome"]').focus(); return erro('Informe o nome.'); }
+
+    if (e.modo === 'novo') {
+      if (n.pai && !pai) return erro(`Escolha o ${NIVEIS_H[n.pai].t}.`);
+      return chamarHier('hierarquiaAdicionar', [e.nivel, nome, pai, email],
+        `${n.t} “${nome}” adicionado${pai ? ` em ${pai}` : ''}.`, e.nivel, nome);
+    }
+    const x = itemH(e.nivel, e.nome) || {};
+    const mudouNome = nome !== x.nome, mudouEmail = email !== (x.email || ''), mudouPai = !!pai && upH(pai) !== upH(x[n.pai]);
+    if (!mudouNome && !mudouEmail && !mudouPai) { HT.editor = null; montarHierarquiaCfg({ nivel: e.nivel, nome }); return toast('Nada foi alterado.'); }
+    const partes = [mudouNome && `nome “${nome}”`, mudouEmail && 'e-mail', mudouPai && `${NIVEIS_H[n.pai].t} ${pai}`].filter(Boolean);
+    chamarHier('hierarquiaAtualizar', [e.nivel, e.nome, nome, email, mudouPai ? pai : ''],
+      `${n.t} “${x.nome}” atualizado: ${partes.join(', ')}.`, e.nivel, nome);
+  }
+
+  function removerH(nivel, nome, btn) {
+    const n = NIVEIS_H[nivel];
+    const qtd = filhosH(nivel, nome).length;
+    if (qtd) return toast(`“${nome}” ainda tem ${qtd} ${NIVEIS_H[n.filho].t}${qtd === 1 ? '' : 's'} abaixo. Mova ou remova antes.`, false);
+    if (btn.dataset.confirmar !== '1') {                 // 1º clique: pede confirmação no próprio botão
+      btn.dataset.confirmar = '1';
+      btn.className = 'inline-flex items-center h-7 px-2 rounded-md text-xs font-semibold bg-perigo text-white hover:bg-perigo-forte';
+      btn.textContent = 'Remover?';
+      clearTimeout(btn._t);
+      btn._t = setTimeout(() => {
+        if (!btn.isConnected) return;
+        btn.dataset.confirmar = ''; btn.className = BTN_LINHA_PERIGO; btn.innerHTML = icone('delete', 'sm');
+      }, 4000);
+      return;
+    }
+    chamarHier('hierarquiaRemover', [nivel, nome], `${n.t} “${nome}” removido.`, nivel, '');
+  }
+
+  $('cfgHier').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-acao]');
+    if (!btn) return;
+    const acao = btn.dataset.acao;
+    if (acao === 'salvar') return salvarEditorH();
+    if (acao === 'cancelar') {
+      const ed = HT.editor; HT.editor = null;
+      return montarHierarquiaCfg(ed.modo === 'editar' ? { nivel: ed.nivel, nome: ed.nome } : (ed.pai ? { nivel: NIVEIS_H[ed.nivel].pai, nome: ed.pai, acao: 'novo' } : null));
+    }
+    const no = btn.closest('[data-nome]');
+    const nivel = no.dataset.nivel, nome = no.dataset.nome;
+    if (acao === 'alternar') {
+      const k = chaveH(nivel, nome);
+      HT.abertos.has(k) ? HT.abertos.delete(k) : HT.abertos.add(k);
+      montarHierarquiaCfg({ nivel, nome, acao: 'alternar' });
+    } else if (acao === 'novo') {
+      HT.editor = { modo: 'novo', nivel: NIVEIS_H[nivel].filho, pai: nome };
+      HT.abertos.add(chaveH(nivel, nome));
+      montarHierarquiaCfg();
+    } else if (acao === 'editar') {
+      HT.editor = { modo: 'editar', nivel, nome };
+      montarHierarquiaCfg();
+    } else if (acao === 'remover') removerH(nivel, nome, btn);
+  });
+
+  // No formulário de editar/adicionar: Enter salva, Esc cancela (sem fechar o modal nem enviar a meta)
+  $('cfgHier').addEventListener('keydown', e => {
+    if (!e.target.closest('[data-editor]')) return;
+    if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); salvarEditorH(); }
+    else if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      $('cfgHier').querySelector('[data-acao="cancelar"]').click();
+    }
+  });
+
+  $('hierBusca').addEventListener('input', () => { HT.editor = null; HT.busca = normalizar($('hierBusca').value); montarHierarquiaCfg(); });
+  $('hierBusca').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+  $('hierAbrirTudo').addEventListener('click', () => {
+    const h = hier(); if (!h) return;
+    h.gesn.forEach(x => HT.abertos.add(chaveH('gesn', x.nome)));
+    h.gsn.forEach(x => HT.abertos.add(chaveH('gsn', x.nome)));
+    montarHierarquiaCfg();
+  });
+  $('hierRecolher').addEventListener('click', () => { HT.abertos.clear(); montarHierarquiaCfg(); });
+  $('hierNovoGesn').addEventListener('click', () => {
+    HT.editor = { modo: 'novo', nivel: 'gesn', pai: '' };
+    $('cfgHier').scrollTop = 0;
+    montarHierarquiaCfg();
+  });
+
   // ---------- Listas (aba LISTA): um card por coluna, com select + remover e campo + adicionar ----------
   const BTN_ICONE = 'inline-flex items-center justify-center h-[34px] min-w-[34px] px-2 rounded-lg border text-sm font-medium disabled:opacity-40';
   const BTN_REMOVER = `${BTN_ICONE} border-gray-300 text-gray-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300`;
@@ -712,7 +1075,7 @@
 
   function montarListas() {
     const listas = (S.dados && S.dados.listas) || {};
-    const chaves = Object.keys(listas);
+    const chaves = Object.keys(listas).filter(k => listas[k].origem !== 'HIERARQUIA');   // essas ficam na seção Hierarquia
     $('cfgListas').innerHTML = chaves.length
       ? chaves.map(k => cardLista(k, listas[k])).join('')
       : '<p class="text-sm text-gray-500 sm:col-span-2">A aba LISTA não foi encontrada ou não tem colunas.</p>';
