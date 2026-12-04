@@ -122,8 +122,7 @@ function marcarVenda(aba, linha, campo, id, conferencia) {
   const sh = ss.getSheetByName(aba);
   if (!sh) throw new Error(`A aba ${aba} não existe.`);
 
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  const soltar = travarPlanilha_();
   try {
     const info = localizarTabela_(sh);
     if (!info) throw new Error('Não encontrei o cabeçalho na aba ' + aba);
@@ -139,6 +138,6 @@ function marcarVenda(aba, linha, campo, id, conferencia) {
     else cel.setBackground(null).setFontWeight('normal');
     return relerMeses_(ss, [aba]);
   } finally {
-    lock.releaseLock();
+    soltar();
   }
 }

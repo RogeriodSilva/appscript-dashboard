@@ -228,6 +228,50 @@ function relerMeses_(ss, abas) {
 
 const CHAVE_ESTADO_ = 'dashboard_estado';
 
+// ------------------------------------------------------------------ Trava da planilha
+// Toda gravação pega a trava do documento. A virada do ano e a restauração seguram a trava por
+// alguns minutos; nesse tempo elas ficam anotadas em PROP_OPERACAO_, e quem tentar gravar recebe
+// um aviso dizendo o que está rodando (em vez de "Tempo limite do bloqueio").
+const PROP_OPERACAO_ = 'dashboard_operacao';
+const OPERACAO_MAX_MS_ = 7 * 60 * 1000;   // execução do Apps Script dura no máx. 6 min
+
+/** Operação longa em andamento: { texto, hora } ou null. */
+function operacaoLonga_() {
+  try {
+    const op = JSON.parse(PropertiesService.getScriptProperties().getProperty(PROP_OPERACAO_) || 'null');
+    if (!op || Date.now() - op.inicio > OPERACAO_MAX_MS_) return null;   // parou sem limpar (tempo esgotado)
+    return { texto: op.texto, hora: Utilities.formatDate(new Date(op.inicio), Session.getScriptTimeZone(), 'HH:mm') };
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Para o painel: o que está rodando agora (ou null). */
+function getOperacaoLonga() {
+  return operacaoLonga_();
+}
+
+/**
+ * Pega a trava do documento (espera até 30 s). texto: nome da operação longa que vai rodar
+ * (ex.: 'a restauração'); fica anotado até soltar(). Devolve a função soltar().
+ */
+function travarPlanilha_(texto) {
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(30000)) {
+    const op = operacaoLonga_();
+    throw new Error(op
+      ? `A planilha está ocupada: ${op.texto} começou às ${op.hora} e ainda está rodando (pode levar alguns minutos). ` +
+        'Espere terminar, clique em "Atualizar dados" e confira antes de tentar de novo.'
+      : 'A planilha está ocupada com outra gravação. Espere alguns segundos e tente de novo.');
+  }
+  const props = PropertiesService.getScriptProperties();
+  if (texto) props.setProperty(PROP_OPERACAO_, JSON.stringify({ texto: texto, inicio: Date.now() }));
+  return function soltar() {
+    if (texto) props.deleteProperty(PROP_OPERACAO_);
+    lock.releaseLock();
+  };
+}
+
 /** Trava curta para ler/gravar o estado. Se não der (ex.: no gatilho simples), segue sem trava. */
 function travarEstado_() {
   try {
@@ -359,7 +403,9 @@ function getDashboardData(forcar) {
     meses: meses,
     listas: lerListas_(ss),
     hierarquia: lerHierarquia_(ss),
-    legenda: (() => { try { return lerLegenda_(ss); } catch (e) { return []; } })(),   // marcações de PROPOSTA / OPORTUNIDADE (aba com LEGENDA)
+    legenda: (() => { try { return lerLegenda_(ss); } catch (e) { return []; } })(),
+    ano: anoAtual_(),                       // ano a que a planilha se refere (ver Ano.js)
+    anosHistorico: anosHistorico_(ss),      // anos guardados (abas HIST_aaaa) para comparar   // marcações de PROPOSTA / OPORTUNIDADE (aba com LEGENDA)
     atualizadoEm: new Date().toISOString()
   };
 

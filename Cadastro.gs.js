@@ -51,8 +51,7 @@ function salvarVendas(registros) {
   });
 
   // Evita que duas pessoas gravem na mesma linha ao mesmo tempo
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  const soltar = travarPlanilha_();
   try {
     const porMes = {};
     registros.forEach(r => (porMes[r.mes] = porMes[r.mes] || []).push(r));
@@ -81,7 +80,7 @@ function salvarVendas(registros) {
     // Devolve os meses relidos: o painel troca só esses meses, sem recarregar tudo
     return Object.assign({ inseridos: registros.length, porMes: resumo }, relerMeses_(ss, Object.keys(porMes)));
   } finally {
-    lock.releaseLock();
+    soltar();
   }
 }
 
@@ -107,8 +106,7 @@ function atualizarVenda(aba, linha, original, alteracoes) {
   const sh = ss.getSheetByName(aba);
   if (!sh) throw new Error(`A aba ${aba} não existe.`);
 
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  const soltar = travarPlanilha_();
   try {
     const info = localizarTabela_(sh);
     if (!info) throw new Error('Não encontrei o cabeçalho na aba ' + aba);
@@ -134,7 +132,7 @@ function atualizarVenda(aba, linha, original, alteracoes) {
 
     return Object.assign({ aba: aba, linha: linha, campos: Object.keys(porColuna).length }, relerMeses_(ss, [aba]));
   } finally {
-    lock.releaseLock();
+    soltar();
   }
 }
 

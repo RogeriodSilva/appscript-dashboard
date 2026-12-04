@@ -114,8 +114,7 @@ function hierarquiaRemover(nivel, nome) {
 function editarHierarquia_(nivel, alterar) {
   if (!NOME_HIER_[nivel]) throw new Error(`Nível "${nivel}" inválido.`);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  const soltar = travarPlanilha_();
   try {
     const t = hierarquiaPlanilha_(ss);
     if (!t) throw new Error('A aba HIERARQUIA não foi encontrada (ou não tem os cabeçalhos GESN, GSN e ESN).');
@@ -125,7 +124,7 @@ function editarHierarquia_(nivel, alterar) {
     limparCache();
     return lerHierarquia_(ss);
   } finally {
-    lock.releaseLock();
+    soltar();
   }
 }
 

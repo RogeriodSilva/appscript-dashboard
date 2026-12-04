@@ -130,6 +130,55 @@
         <p class="text-xs text-gray-500 mt-0.5 mb-3">Opções dos campos de seleção e dos filtros. Cada lista é uma coluna da aba LISTA.</p>
         <div id="cfgListas" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
       </section>
+
+      <!-- Virada do ano (Ano.js) -->
+      <section class="rounded-xl border border-red-200 p-4">
+        <h3 class="text-sm font-semibold text-gray-800">Virada do ano</h3>
+        <p class="mt-0.5 text-xs text-gray-500">A planilha está no ano <b id="viraAno" class="text-gray-900"></b>.
+          Virar o ano começa <span id="viraNovo"></span> com as abas JAN a DEZ vazias:</p>
+        <ol class="mt-2 ml-4 list-decimal space-y-0.5 text-xs text-gray-600">
+          <li>faz uma cópia de segurança da planilha inteira no Google Drive (na pasta abaixo);</li>
+          <li>guarda as vendas e metas de <span class="viraAnoTxt"></span> numa aba escondida (HIST_<span class="viraAnoTxt"></span>), usada para comparar no painel;</li>
+          <li>apaga as vendas das abas JAN a DEZ (cabeçalhos, fórmulas, menus e formatação ficam) e tira as cores de marcação;</li>
+          <li>zera as metas de todos os meses.</li>
+        </ol>
+        <!-- Pasta do Drive para a cópia de segurança -->
+        <div class="mt-3 flex flex-wrap items-end gap-2">
+          <label class="w-full sm:w-auto sm:min-w-0 sm:flex-1 text-xs font-medium text-gray-600">Pasta do Drive para a cópia (link)
+            <input id="viraPasta" type="url" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…"
+              class="mt-1 block w-full rounded-lg border border-gray-300 px-2 py-2 text-sm">
+          </label>
+          <button type="button" id="btnViraPasta"
+            class="h-[38px] px-3 text-sm font-medium rounded-lg border border-gray-300 bg-surface hover:bg-gray-100">Salvar pasta</button>
+        </div>
+        <p id="viraPastaInfo" class="mt-1 text-xs text-gray-500"></p>
+        <div class="mt-3 flex flex-wrap items-end gap-2">
+          <label class="text-xs font-medium text-gray-600">Para confirmar, digite <b class="viraAnoTxt"></b>
+            <input id="viraConfirma" inputmode="numeric" autocomplete="off" maxlength="4"
+              class="mt-1 block w-28 rounded-lg border border-gray-300 px-2 py-2 text-sm">
+          </label>
+          <button type="button" id="btnVirarAno" disabled
+            class="h-[38px] px-4 text-sm font-semibold rounded-lg bg-perigo text-white disabled:opacity-40 disabled:cursor-not-allowed">Virar o ano</button>
+        </div>
+        <p id="viraMsg" class="mt-2 hidden text-sm" role="status"></p>
+      </section>
+
+      <!-- Restaurar de uma cópia (Ano.js) -->
+      <section class="rounded-xl border border-gray-200 p-4">
+        <h3 class="text-sm font-semibold text-gray-800">Restaurar de uma cópia</h3>
+        <p class="mt-0.5 text-xs text-gray-500">Cole o link de uma cópia da planilha (por exemplo, a cópia feita na virada do ano).
+          As vendas, metas e cores de marcação de JAN a DEZ desta planilha são trocadas pelas da cópia.</p>
+        <div class="mt-3 flex flex-wrap items-end gap-2">
+          <label class="w-full sm:w-auto sm:min-w-0 sm:flex-1 text-xs font-medium text-gray-600">Link da planilha
+            <input id="restLink" type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"
+              class="mt-1 block w-full rounded-lg border border-gray-300 px-2 py-2 text-sm">
+          </label>
+          <button type="button" id="btnRestConferir"
+            class="h-[38px] px-3 text-sm font-medium rounded-lg border border-gray-300 bg-surface hover:bg-gray-100">Conferir</button>
+        </div>
+        <div id="restResumo" class="mt-3 hidden rounded-lg bg-gray-50 p-3 text-sm text-gray-700"></div>
+        <p id="restMsg" class="mt-2 hidden text-sm" role="status"></p>
+      </section>
     </div>
 
     <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
@@ -742,9 +791,147 @@
     HT.editor = null;
     montarHierarquiaCfg();
     montarListas();
+    montarVirada();
+    limparRestauracao();
     abrir('mdConfig');
     $('cfgMeta').focus();
   };
+
+  // ---------- Virada do ano ----------
+  function montarVirada() {
+    const ano = S.dados.ano || new Date().getFullYear();
+    $('viraAno').textContent = ano;
+    $('viraNovo').textContent = ano + 1;
+    document.querySelectorAll('.viraAnoTxt').forEach(el => (el.textContent = ano));
+    $('viraConfirma').value = '';
+    $('btnVirarAno').disabled = true;
+    $('btnVirarAno').textContent = `Virar para ${ano + 1}`;
+    $('viraMsg').classList.add('hidden');
+    $('viraPastaInfo').textContent = 'Carregando a pasta…';
+    google.script.run
+      .withSuccessHandler(mostrarPasta)
+      .withFailureHandler(err => { $('viraPastaInfo').textContent = 'Não consegui ler a pasta: ' + (err.message || err); })
+      .getPastaBackup();
+    // Virada ou restauração ainda rodando (de outra aba ou de outra pessoa): avisa antes de tentar de novo
+    google.script.run.withSuccessHandler(op => {
+      if (!op) return;
+      const aviso = `⏳ ${op.texto.charAt(0).toUpperCase() + op.texto.slice(1)} começou às ${op.hora} e ainda está rodando. ` +
+        'Espere terminar (pode levar alguns minutos), clique em "Atualizar dados" e confira antes de tentar de novo.';
+      [$('viraMsg'), $('restMsg')].forEach(m => { m.className = 'mt-2 p-3 rounded-lg bg-amber-50 text-sm text-amber-800'; m.textContent = aviso; });
+    }).getOperacaoLonga();
+  }
+
+  // ---------- Restaurar de uma cópia ----------
+  // 1º "Conferir" (lerBackup: mostra o que tem na cópia), depois "Restaurar agora" (restaurarBackup)
+  function limparRestauracao() {
+    $('restLink').value = '';
+    $('restResumo').classList.add('hidden');
+    $('restMsg').classList.add('hidden');
+  }
+  function msgRestauracao(texto, erro) {
+    const m = $('restMsg');
+    m.className = 'mt-2 text-sm ' + (erro ? 'p-3 rounded-lg bg-red-50 text-red-700' : 'text-gray-700');
+    m.innerHTML = texto;
+  }
+  $('restLink').addEventListener('input', () => { $('restResumo').classList.add('hidden'); $('restMsg').classList.add('hidden'); });
+  $('restLink').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('btnRestConferir').click(); } });
+  $('btnRestConferir').addEventListener('click', () => {
+    const link = $('restLink').value.trim(), b = $('btnRestConferir');
+    if (!link) return msgRestauracao('Cole o link da planilha.', true);
+    b.disabled = true; b.textContent = 'Conferindo…';
+    $('restMsg').classList.add('hidden');
+    google.script.run
+      .withSuccessHandler(r => {
+        b.disabled = false; b.textContent = 'Conferir';
+        const meses = r.meses.filter(m => m.existe);
+        const outroAno = r.ano !== r.anoAtual;
+        $('restResumo').innerHTML = `
+          <p><b>${esc(r.nome)}</b> · ano ${esc(r.ano)}</p>
+          <p class="mt-1 text-xs text-gray-600">${meses.map(m => `${m.aba}: ${int.format(m.vendas)}`).join(' · ') || 'nenhuma aba de mês'}
+            · <b>${int.format(r.total)} vendas</b>${meses.length < 12 ? ' (meses que não estão na cópia ficam como estão)' : ''}</p>
+          <p class="mt-2 text-xs text-gray-600">Antes de restaurar, é feita uma cópia de segurança desta planilha como está agora.
+            ${outroAno ? `A planilha volta a ser do ano <b>${esc(r.ano)}</b>.` : ''}</p>
+          <button type="button" id="btnRestaurar"
+            class="mt-3 h-[38px] px-4 text-sm font-semibold rounded-lg bg-perigo text-white disabled:opacity-40">Restaurar agora</button>`;
+        $('restResumo').classList.remove('hidden');
+        $('btnRestaurar').addEventListener('click', () => restaurar(link));
+      })
+      .withFailureHandler(err => { b.disabled = false; b.textContent = 'Conferir'; msgRestauracao(esc(err.message || err), true); })
+      .lerBackup(link);
+  });
+  function restaurar(link) {
+    const b = $('btnRestaurar');
+    b.disabled = true; b.textContent = 'Restaurando… (pode levar alguns minutos)';
+    $('btnRestConferir').disabled = true;
+    google.script.run
+      .withSuccessHandler(r => {
+        $('btnRestConferir').disabled = false;
+        $('restResumo').classList.add('hidden');
+        msgRestauracao(`Pronto: ${int.format(r.total)} vendas restauradas de <b>${esc(r.nome)}</b> (${r.meses.map(m => m.aba).join(', ')}). ` +
+          `<a href="${esc(r.seguranca)}" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline">Cópia de antes da restauração</a>.` +
+          (r.qtdAvisos ? `<br><span class="text-amber-700">${int.format(r.qtdAvisos)} célula(s) com valor que não está mais no menu suspenso (ficaram com o aviso vermelho na planilha): ` +
+            `${r.avisos.map(esc).join('; ')}${r.qtdAvisos > r.avisos.length ? '…' : ''}</span>` : ''));
+        toast('Planilha restaurada.');
+        recarregar();
+      })
+      .withFailureHandler(err => {
+        $('btnRestConferir').disabled = false;
+        b.disabled = false; b.textContent = 'Restaurar agora';
+        msgRestauracao(esc(err.message || err), true);
+      })
+      .restaurarBackup(link);
+  }
+
+  // Pasta da cópia: null = raiz do Drive da conta do script
+  function mostrarPasta(p) {
+    const info = $('viraPastaInfo');
+    $('viraPasta').value = p ? p.url : '';
+    info.className = 'mt-1 text-xs ' + (p && p.erro ? 'text-red-700' : 'text-gray-500');
+    info.innerHTML = !p ? 'Sem pasta: a cópia vai para a raiz do Drive do dono do script.'
+      : p.erro ? esc(p.erro) + ' A conta do script precisa ter acesso de edição.'
+      : `A cópia vai para <a href="${esc(p.url)}" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline">${esc(p.nome)}</a>.`;
+  }
+  $('viraPasta').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('btnViraPasta').click(); } });
+  $('btnViraPasta').addEventListener('click', () => {
+    const b = $('btnViraPasta');
+    b.disabled = true; b.textContent = 'Salvando…';
+    google.script.run
+      .withSuccessHandler(p => { b.disabled = false; b.textContent = 'Salvar pasta'; mostrarPasta(p); toast(p ? `Pasta "${p.nome}" salva.` : 'Pasta removida: a cópia vai para a raiz do Drive.'); })
+      .withFailureHandler(err => {
+        b.disabled = false; b.textContent = 'Salvar pasta';
+        $('viraPastaInfo').className = 'mt-1 text-xs text-red-700';
+        $('viraPastaInfo').textContent = err.message || String(err);
+      })
+      .salvarPastaBackup($('viraPasta').value.trim());
+  });
+  $('viraConfirma').addEventListener('input', e => {
+    $('btnVirarAno').disabled = e.target.value.trim() !== String(S.dados.ano);
+  });
+  $('viraConfirma').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });   // não envia a meta
+  $('btnVirarAno').addEventListener('click', () => {
+    const b = $('btnVirarAno'), msg = $('viraMsg'), ano = S.dados.ano;
+    b.disabled = true; b.textContent = 'Virando o ano… (pode levar 1 minuto)';
+    $('viraConfirma').disabled = true;
+    msg.classList.add('hidden');
+    google.script.run
+      .withSuccessHandler(res => {
+        $('viraConfirma').disabled = false;
+        msg.className = 'mt-2 text-sm text-gray-700';
+        msg.innerHTML = `Pronto: a planilha agora é de <b>${res.anoNovo}</b>. ` +
+          (res.copia ? `<a href="${esc(res.copia)}" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline">Abrir a cópia de ${res.anoArquivado}</a>. ` : '') +
+          `Para comparar, use "Comparar com ${res.anoArquivado}" no topo do painel.`;
+        toast(`Ano virado para ${res.anoNovo}.`);
+        recarregar();
+        b.textContent = 'Ano virado';
+      })
+      .withFailureHandler(err => {
+        $('viraConfirma').disabled = false;
+        b.disabled = false; b.textContent = `Virar para ${ano + 1}`;
+        msg.className = 'mt-2 p-3 rounded-lg bg-red-50 text-sm text-red-700';
+        msg.textContent = err.message || String(err);
+      })
+      .virarAno($('viraConfirma').value.trim());
+  });
 
   $('cfgMes').addEventListener('change', preencherMeta);
   $('cfgMeta').addEventListener('blur', () => {

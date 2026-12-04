@@ -52,7 +52,7 @@
   <!-- Ícones: Material Symbols. Para usar um ícone novo, inclua o nome em icon_names (ordem alfabética).
        Lista: https://fonts.google.com/icons -->
   <link rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check,check_circle,close,cloud,dark_mode,delete,description,download,edit,error,expand_more,filter_alt,key,light_mode,open_in_full,refresh,search,settings,trending_up,upload_file,view_column,warning&display=block">
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&icon_names=add,autorenew,build,check,check_circle,close,cloud,compare_arrows,dark_mode,delete,description,download,edit,error,expand_more,filter_alt,key,light_mode,open_in_full,refresh,search,settings,trending_up,upload_file,view_column,warning&display=block">
   <style>
     /* ---------- Paleta (r g b). Tema claro ---------- */
     :root {
@@ -284,6 +284,13 @@
           <span id="statusCarga" role="status" aria-live="polite" class="ml-1 font-semibold text-blue-700"></span></p>
       </div>
       <div class="flex flex-wrap gap-2 self-start sm:self-auto">
+        <!-- Comparar com um ano guardado na virada do ano (abas HIST_aaaa, ver Ano.js) -->
+        <label id="boxComparar" title="Comparar com um ano anterior"
+          class="hidden inline-flex items-center gap-1.5 pl-3 pr-1 h-[38px] text-sm rounded-lg border border-gray-300 bg-surface text-gray-700">
+          <span class="material-symbols-outlined text-gray-500" aria-hidden="true">compare_arrows</span>
+          <select id="selComparar" aria-label="Comparar com um ano anterior"
+            class="h-full bg-transparent pr-1 text-sm font-medium focus:outline-none"></select>
+        </label>
         <button id="btnReload"
           class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-surface hover:bg-gray-100">
           <span class="material-symbols-outlined" aria-hidden="true">refresh</span>Atualizar dados
@@ -327,6 +334,8 @@
               style="background:rgb(var(--accent))"></span>Recorrente abaixo da meta</span>
           <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
               style="background:rgb(var(--ok))"></span>✓ Meta atingida</span>
+          <span data-comp-leg class="hidden flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px]"
+              style="border-color:rgb(var(--gray-500))"></span><span>Recorrente <span data-comp-ano></span></span></span>
         </div>
       </div>
       <div class="relative h-72"><canvas id="chMeses"></canvas></div>
@@ -344,6 +353,8 @@
                 style="border-color:rgb(var(--accent))"></span>Projeção</span>
             <span class="flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px] border-dotted"
                 style="border-color:rgb(var(--gray-400))"></span>Meta</span>
+            <span data-comp-leg class="hidden flex items-center gap-1.5"><span class="inline-block w-4 border-t-[3px]"
+                style="border-color:rgb(var(--gray-500))"></span><span>Realizado <span data-comp-ano></span></span></span>
           </div>
         </div>
         <p id="projecao" class="mt-1 mb-4 text-sm text-gray-600"></p>
@@ -596,7 +607,7 @@
       const min = Math.floor(idadeDados() / 60000);
       const quando = min < 1 ? 'agora' : min < 60 ? `há ${min} min` : min < 1440 ? `há ${Math.floor(min / 60)} h` : `em ${new Date(S.dados.atualizadoEm).toLocaleDateString('pt-BR')}`;
       const el = $('atualizado');
-      el.textContent = `${int.format(qtdPropostas(S.vendas))} propostas · atualizado ${quando}`;
+      el.textContent = `${S.dados.ano ? 'Ano ' + S.dados.ano + ' · ' : ''}${int.format(qtdPropostas(S.vendas))} propostas · atualizado ${quando}`;
       el.title = 'Dados lidos da planilha em ' + new Date(S.dados.atualizadoEm).toLocaleString('pt-BR');
     }
     setInterval(mostrarIdade, 30000);
@@ -682,6 +693,8 @@
       render();
     };
 
+    window.recarregar = () => carregar(true);   // usado pelo Formulario (virada do ano)
+
     function avisoFalha(msg, forcar) {
       const a = $('avisoCarga');
       $('avisoCargaMsg').textContent = msg;
@@ -741,10 +754,74 @@
         { k: 'recorrente', t: 'Recorrente', num: true, formula: true, calculada: true });
       montarMenuColunas();
       montarFiltros();
+      montarComparar();
       render();
       $('loading').classList.add('hidden');
       $('app').classList.remove('hidden');
     }
+
+    // ================= Comparação com um ano anterior =================
+    // Anos guardados na virada do ano (abas HIST_aaaa). Por padrão compara com o mais recente.
+    // S.comp = { ano, meses, vendas } do ano escolhido (lido uma vez; o histórico não muda).
+    S.anoComp = undefined; S.comp = null; S.histCache = {};
+
+    function montarComparar() {
+      const anos = S.dados.anosHistorico || [];
+      $('boxComparar').classList.toggle('hidden', !anos.length);
+      if (S.anoComp === undefined || (S.anoComp && !anos.includes(S.anoComp))) S.anoComp = anos[0] || 0;
+      $('selComparar').innerHTML = '<option value="0">Sem comparação</option>' +
+        anos.map(a => `<option value="${a}">Comparar com ${a}</option>`).join('');
+      $('selComparar').value = String(S.anoComp);
+      carregarComparacao();
+    }
+
+    function carregarComparacao() {
+      const ano = S.anoComp;
+      S.comp = (ano && S.histCache[ano]) || null;
+      if (!ano || S.comp) return;
+      const feito = ocupado(`Carregando ${ano}…`);
+      google.script.run
+        .withSuccessHandler(h => {
+          feito();
+          S.histCache[ano] = prepararHistorico(h);
+          if (S.anoComp === ano) { S.comp = S.histCache[ano]; render(); }
+        })
+        .withFailureHandler(err => {
+          feito();
+          (window.toast || alert)(`Não consegui ler ${ano}: ${err.message || err}`, false);
+        })
+        .getHistorico(ano);
+    }
+
+    // Vendas do histórico com os mesmos campos calculados das vendas do ano (recorrente e GESN)
+    function prepararHistorico(h) {
+      const vendas = h.meses.flatMap(m => m.vendas);
+      vendas.forEach(v => Object.defineProperties(v, {
+        recorrente: { value: recorrente(v) },
+        gesn: { get() { return gesnDe(this.gsn) || gesnDe(S.hier.gsnDoEsn.get(norm(this.esn))); } }
+      }));
+      return { ano: h.ano, meses: h.meses, vendas };
+    }
+
+    $('selComparar').addEventListener('change', e => {
+      S.anoComp = Number(e.target.value) || 0;
+      carregarComparacao();
+      render();
+    });
+
+    // Último mês já começado do ano da planilha (0 = JAN … 11 = DEZ); -1 se o ano ainda não começou
+    // (ex.: virou para 2027 em dezembro de 2026)
+    function mesCorrente() {
+      const hoje = new Date(), ano = (S.dados && S.dados.ano) || hoje.getFullYear();
+      return ano < hoje.getFullYear() ? 11 : ano > hoje.getFullYear() ? -1 : hoje.getMonth();
+    }
+
+    // Variação em texto: "▲ 12%", "▼ 5%" ou "" (sem base)
+    const variacao = (atual, antes) => {
+      if (!antes) return '';
+      const v = atual / antes - 1;
+      return `${v >= 0 ? '▲' : '▼'} ${pct.format(Math.abs(v))}`;
+    };
 
     // ================= Hierarquia GESN > GSN > ESN =================
     // S.hier.gsnDoEsn: ESN -> GSN · S.hier.gesnDoGsn: GSN -> GESN (nomes normalizados com norm)
@@ -825,10 +902,12 @@
     }
 
     // opts.semMes / opts.semStatus: ignora esse filtro (usado nos cards de mês e de status)
-    function filtradas(opts = {}) {
-      return S.vendas.filter(v =>
+    // lista: outra lista de vendas (ex.: as do ano comparado), com os mesmos filtros
+    function filtradas(opts = {}, lista = S.vendas) {
+      const grupo = lista === S.vendas ? grupoDaLinha : v => grupoDe(v.status);
+      return lista.filter(v =>
         (opts.semMes || !S.filtro.mes || v.mes === S.filtro.mes) &&
-        (opts.semStatus || !S.grupoStatus || grupoDaLinha(v) === S.grupoStatus) &&
+        (opts.semStatus || !S.grupoStatus || grupo(v) === S.grupoStatus) &&
         FILTROS.every(f => f.id === 'mes' || !S.filtro[f.id] || norm(v[f.id]) === S.filtro[f.id]));
     }
 
@@ -858,10 +937,14 @@
     function render() {
       const vendas = filtradas();
       const anoTodo = filtradas({ semMes: true });   // para os cards e o gráfico mensal
-      renderKpis(vendas);
+      // Ano comparado, com os mesmos filtros
+      const comp = S.comp && { ano: S.comp.ano, vendas: filtradas({}, S.comp.vendas), anoTodo: filtradas({ semMes: true }, S.comp.vendas) };
+      document.querySelectorAll('[data-comp-leg]').forEach(el => el.classList.toggle('hidden', !comp));
+      document.querySelectorAll('[data-comp-ano]').forEach(el => (el.textContent = comp ? comp.ano : ''));
+      renderKpis(vendas, comp);
       renderReceitas(vendas);
-      renderMeses(anoTodo);
-      renderAcumulado(anoTodo);
+      renderMeses(anoTodo, comp);
+      renderAcumulado(anoTodo, comp);
       renderParados(filtradas({ semMes: true, semStatus: true }));   // a espera não depende do mês filtrado
       [['chEsn', 'esn', 'Recorrente por ESN'], ['chSegmento', 'segmento', 'Recorrente por segmento'], ['chGsn', 'gsn', 'Recorrente por GSN']]
         .forEach(([id, campo, titulo]) => {
@@ -873,12 +956,25 @@
       renderTabela(vendas);
     }
 
-    function renderKpis(vendas) {
+    function renderKpis(vendas, comp) {
       const mesesSel = S.dados.meses.filter(m => m.existe && (!S.filtro.mes || m.aba === S.filtro.mes));
       const meta = soma(mesesSel, m => m.meta || 0);
       const real = soma(vendas, recorrente);
       const ating = meta ? real / meta : 0;
-      const clientes = new Set(vendas.map(v => v.codCliente || v.razaoSocial)).size;
+      const clientesDe = arr => new Set(arr.map(v => v.codCliente || v.razaoSocial)).size;
+      const clientes = clientesDe(vendas);
+
+      // Ano comparado no MESMO período: o mês filtrado, ou de janeiro até o mês atual
+      let antes = null, rotuloAntes = '';
+      const mc = mesCorrente();
+      if (comp && (S.filtro.mes || mc >= 0)) {   // ano novo ainda não começou: não há período para comparar
+        antes = S.filtro.mes ? comp.vendas : comp.vendas.filter(v => MESES.indexOf(v.mes) <= mc);
+        rotuloAntes = S.filtro.mes ? `${NOMES_MES[S.filtro.mes]}/${comp.ano}`
+          : mc >= 11 ? String(comp.ano) : `Jan–${NOMES_MES[MESES[mc]]}/${comp.ano}`;
+      }
+      const vsAntes = (atual, valorAntes, fmt) => antes ? `
+        <p class="mt-1 text-xs text-gray-500">${esc(rotuloAntes)}: ${fmt(valorAntes)}
+          <span class="font-semibold ${atual >= valorAntes ? 'text-green-700' : 'text-red-700'}">${variacao(atual, valorAntes)}</span></p>` : '';
       const obsMeta = temFiltroAlemDoMes() ? 'Meta total do time (filtros não se aplicam à meta)' : `Meta ${brl.format(meta)}`;
 
       const tile = (icone, rot, valor, extra = '') => `
@@ -902,15 +998,19 @@
           <div class="h-full rounded-full hero-barra" style="width:${Math.min(100, ating * 100)}%"></div>
         </div>
         <p class="mt-2 text-sm text-white/85"><span class="font-bold text-white">${pct.format(ating)}</span> da meta · ${esc(obsMeta)}</p>
+        ${antes ? `<p class="mt-1 text-sm text-white/85">${esc(rotuloAntes)}: ${brl.format(soma(antes, recorrente))}
+          <span class="ml-1 rounded-md bg-white/15 px-1.5 py-0.5 text-xs font-bold text-white">${variacao(real, soma(antes, recorrente)) || '—'}</span></p>` : ''}
         <p class="mt-1 text-xs text-white/70">SMS + SaaS + Cloud + Serv. recorrente</p>
       </div>`;
 
+      const saast = arr => soma(arr, v => v.saastizado || 0);
       $('kpis').innerHTML = hero +
-        tile('trending_up', 'SaaStizado', brl.format(soma(vendas, v => v.saastizado || 0)),
-          `<p class="mt-2 text-xs text-gray-500">CDU ÷ 21,82 + Recorrente</p>`) +
+        tile('trending_up', 'SaaStizado', brl.format(saast(vendas)),
+          `<p class="mt-2 text-xs text-gray-500">CDU ÷ 21,82 + Recorrente</p>` + vsAntes(saast(vendas), antes && saast(antes), x => brl.format(x))) +
         // Número principal = clientes (sem repetir); o total de propostas fica na observação
         tile('description', 'Propostas por cliente', int.format(clientes),
-          `<p class="mt-2 text-xs text-gray-500">${int.format(qtdPropostas(vendas))} propostas no total · ${int.format(vendas.length)} linhas</p>`);
+          `<p class="mt-2 text-xs text-gray-500">${int.format(qtdPropostas(vendas))} propostas no total · ${int.format(vendas.length)} linhas</p>` +
+          vsAntes(clientes, antes && clientesDe(antes), x => int.format(x) + ' clientes'));
     }
 
     // ---------- Linhas de receita (CDU, SaaS, SMS) ----------
@@ -999,23 +1099,29 @@
 
     // ---------- Acumulado do ano + projeção ----------
     // Projeção = média mensal até o mês atual × meses do ano (considera que a planilha é do ano corrente).
-    function renderAcumulado(anoTodo) {
+    function renderAcumulado(anoTodo, comp) {
       const meses = S.dados.meses.filter(m => m.existe);
       if (!meses.length) return;
       const acumular = arr => arr.reduce((a, x, i) => { a.push((i ? a[i - 1] : 0) + x); return a; }, []);
       const real = acumular(meses.map(m => soma(anoTodo.filter(v => v.mes === m.aba), recorrente)));
       const metaAc = acumular(meses.map(m => m.meta || 0));
+      const antes = comp ? acumular(meses.map(m => soma(comp.anoTodo.filter(v => v.mes === m.aba), recorrente))) : null;
 
-      const idxHoje = meses.findIndex(m => m.aba === MESES[new Date().getMonth()]);
-      const ate = idxHoje >= 0 ? idxHoje : meses.length - 1;        // último mês já começado
+      const mc = mesCorrente();
+      const idxHoje = meses.findIndex(m => m.aba === MESES[mc]);
+      const ate = mc < 0 ? 0 : idxHoje >= 0 ? idxHoje : meses.length - 1;        // último mês já começado
       const media = real[ate] / (ate + 1);
       const projFinal = real[ate] + media * (meses.length - 1 - ate);
       const metaAno = metaAc[metaAc.length - 1] || 0;
+      const totalAntes = antes ? antes[antes.length - 1] : 0;
 
-      $('projecao').innerHTML =
-        `No ritmo atual (média de ${esc(brl.format(media))} por mês), o ano fecha em cerca de ` +
-        `<b class="text-gray-900">${esc(brl.format(projFinal))}</b>` +
-        (metaAno ? `, ou <b class="text-gray-900">${pct.format(projFinal / metaAno)}</b> da meta anual de ${esc(brl.format(metaAno))}.` : '.') +
+      $('projecao').innerHTML = (mc < 0
+        ? `O ano de ${esc(S.dados.ano)} ainda não começou.` + (metaAno ? ` Meta anual: ${esc(brl.format(metaAno))}.` : '')
+        : `No ritmo atual (média de ${esc(brl.format(media))} por mês), o ano fecha em cerca de ` +
+          `<b class="text-gray-900">${esc(brl.format(projFinal))}</b>` +
+          (metaAno ? `, ou <b class="text-gray-900">${pct.format(projFinal / metaAno)}</b> da meta anual de ${esc(brl.format(metaAno))}.` : '.')) +
+        (comp ? ` ${esc(comp.ano)} fechou em ${esc(brl.format(totalAntes))}` +
+          (mc >= 0 && totalAntes ? ` (projeção ${variacao(projFinal, totalAntes)}).` : '.') : '') +
         (temFiltroAlemDoMes() ? ' Com filtros ativos, a meta continua sendo a do time todo.' : '');
 
       const o = opcoesBase(false, true);
@@ -1039,7 +1145,10 @@
               label: 'Meta', data: metaAc,
               borderColor: cor('gray-400'), borderDash: [2, 4], borderWidth: 2, pointRadius: 0, fill: false
             }
-          ]
+          ].concat(antes ? [{
+            label: `Realizado ${comp.ano}`, data: antes,
+            borderColor: cor('gray-500'), borderWidth: 2, tension: 0.3, pointRadius: 0, fill: false
+          }] : [])
         },
         options: o
       });
@@ -1161,9 +1270,10 @@
       };
     }
 
-    function renderMeses(anoTodo) {
+    function renderMeses(anoTodo, comp) {
       const meses = S.dados.meses.filter(m => m.existe);
       const real = meses.map(m => soma(anoTodo.filter(v => v.mes === m.aba), recorrente));
+      const antes = comp ? meses.map(m => soma(comp.anoTodo.filter(v => v.mes === m.aba), recorrente)) : null;
       const metas = meses.map(m => m.meta || 0);
       const sel = S.filtro.mes;
       const alpha = (nome, i) => cor(nome, (sel && meses[i].aba !== sel) ? 0.35 : 1);   // apaga os outros meses
@@ -1178,8 +1288,10 @@
       o.scales.x.ticks.color = ctx => meses[ctx.index] && meses[ctx.index].aba === sel ? corSel : corTick;
       o.scales.x.ticks.font = ctx => ({ weight: meses[ctx.index] && meses[ctx.index].aba === sel ? 'bold' : 'normal' });
       o.plugins.tooltip.callbacks.afterBody = items => {
-        const i = items[0].dataIndex;
-        return metas[i] ? `Atingimento: ${pct.format(real[i] / metas[i])}${real[i] >= metas[i] ? ' ✓' : ''}` : '';
+        const i = items[0].dataIndex, l = [];
+        if (metas[i]) l.push(`Atingimento: ${pct.format(real[i] / metas[i])}${real[i] >= metas[i] ? ' ✓' : ''}`);
+        if (antes && antes[i]) l.push(`vs ${comp.ano}: ${variacao(real[i], antes[i])}`);
+        return l;
       };
 
       desenhar('chMeses', {
@@ -1198,7 +1310,12 @@
               hoverBackgroundColor: real.map((r, i) => cor(metas[i] && r >= metas[i] ? 'ok' : 'accent-forte')),
               borderRadius: 6, borderSkipped: 'start', maxBarThickness: 28, categoryPercentage: 0.7, barPercentage: 0.9
             }
-          ]
+          ].concat(antes ? [{
+            // Mesmo mês do ano comparado: linha por cima das barras
+            type: 'line', label: `Recorrente ${comp.ano}`, data: antes, order: -1,
+            borderColor: cor('gray-500'), backgroundColor: cor('gray-500'), borderWidth: 2, tension: 0.3,
+            pointRadius: 3, pointHoverRadius: 5
+          }] : [])
         },
         options: o
       });

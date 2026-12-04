@@ -21,8 +21,7 @@ function salvarMeta(aba, valor) {
   const sh = ss.getSheetByName(aba);
   if (!sh) throw new Error(`A aba ${aba} não existe.`);
 
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  const soltar = travarPlanilha_();
   try {
     const info = localizarTabela_(sh);
     if (!info) throw new Error('Não encontrei o cabeçalho na aba ' + aba);
@@ -40,7 +39,7 @@ function salvarMeta(aba, valor) {
     // meses: o mês relido (o painel troca só ele, sem recarregar tudo)
     return Object.assign({ aba: aba, meta: meta, celula: rng.getA1Notation() }, relerMeses_(ss, [aba]));
   } finally {
-    lock.releaseLock();
+    soltar();
   }
 }
 
@@ -53,8 +52,7 @@ function adicionarItemLista(chave, valor) {
   if (valor.length > 200) throw new Error('O item pode ter no máximo 200 caracteres.');
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  const soltar = travarPlanilha_();
   try {
     const { sh, col, valores } = colunaLista_(ss, chave);
     if (valores.some(v => String(v).trim().toUpperCase() === valor.toUpperCase())) {
@@ -70,7 +68,7 @@ function adicionarItemLista(chave, valor) {
     limparCache();
     return listaAtualizada_(ss, chave);
   } finally {
-    lock.releaseLock();
+    soltar();
   }
 }
 
@@ -83,8 +81,7 @@ function removerItemLista(chave, valor) {
   if (!valor) throw new Error('Selecione o item a remover.');
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(30000);
+  const soltar = travarPlanilha_();
   try {
     const { sh, col, nome } = colunaLista_(ss, chave);
     const n = sh.getLastRow() - 1;
@@ -104,7 +101,7 @@ function removerItemLista(chave, valor) {
     limparCache();
     return listaAtualizada_(ss, chave);
   } finally {
-    lock.releaseLock();
+    soltar();
   }
 }
 
