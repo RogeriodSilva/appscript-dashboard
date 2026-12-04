@@ -1,0 +1,306 @@
+<script>
+/* ============================================================ configuração: meta e hierarquia */
+var Config = (function () {
+  var open = new Set(Store.pref('hierOpen') || []);
+  var q = '';
+  var LEVELS = { gesn: 'GESN', gsn: 'GSN', esn: 'ESN' };
+  var CHILD = { gesn: 'gsn', gsn: 'esn' };
+  var PARENT = { gsn: 'gesn', esn: 'gsn' };
+  var ICON_EDIT = '<svg viewBox="0 0 24 24" class="ic"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>';
+  var ICON_DEL = '<svg viewBox="0 0 24 24" class="ic"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+  var ICON_CHEV = '<svg viewBox="0 0 24 24" class="ic"><path d="M9 6l6 6-6 6"/></svg>';
+
+  /* ---------- meta ---------- */
+  function renderMeta() {
+    var sel = $('#metaMonth');
+    var cur = sel.value || MONTHS[+S.today.slice(5, 7) - 1] || 'JAN';
+    sel.innerHTML = MONTHS.map(function (m) { return '<option' + (m === cur ? ' selected' : '') + '>' + m + '</option>'; }).join('');
+    fillMetaInput();
+    var t = '<table class="mini-table"><thead><tr><th>Mês</th><th class="n">Meta</th><th class="n">Realizado</th><th class="n">% Atingimento</th><th></th></tr></thead><tbody>';
+    MONTHS.forEach(function (m) {
+      var p = S.months[m];
+      var meta = p && typeof p.meta === 'number' ? p.meta : 0;
+      var real = S.all.filter(function (r) { return r.m === m; }).reduce(function (a, r) { return a + realizado(r); }, 0);
+      var at = meta ? real / meta : null;
+      var cls = at == null ? 'pct-low' : at >= 1 ? 'pct-good' : at >= .7 ? 'pct-mid' : 'pct-low';
+      t += '<tr><td>' + m + (p && p.missing ? ' <span class="muted">(aba não existe)</span>' : '') + '</td><td class="n">' + (meta ? money(meta) : '<span class="muted">não definida</span>') +
+        '</td><td class="n">' + money(real) + '</td><td class="n ' + cls + '">' + pct(at) + '</td><td class="n"><button class="link" data-edit-meta="' + m + '">editar</button></td></tr>';
+    });
+    $('#metaTable').innerHTML = t + '</tbody></table>';
+    $all('[data-edit-meta]').forEach(function (b) {
+      b.onclick = function () { sel.value = b.getAttribute('data-edit-meta'); fillMetaInput(); $('#metaValue').focus(); $('#metaValue').select(); };
+    });
+    var dis = !S.user.canEdit;
+    $all('#metaForm input, #metaForm select, #metaForm button').forEach(function (el) { el.disabled = dis; });
+  }
+  function fillMetaInput() {
+    var p = S.months[$('#metaMonth').value];
+    $('#metaValue').value = p && p.meta ? fmtNum.format(p.meta) : '';
+  }
+  $('#metaMonth').addEventListener('change', fillMetaInput);
+  $('#metaForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var m = $('#metaMonth').value, v = parseMoneyInput($('#metaValue').value);
+    if (isNaN(v) || v < 0) { toast('Informe um valor de meta válido, por exemplo 150.000,00.', 'err'); return; }
+    var btn = $('#metaForm button');
+    btn.disabled = true; S.busy++;
+    api('saveMeta', m, v).then(function (res) {
+      applyMonthResult(res);
+      toast('Meta de ' + m + ' salva: ' + money(res.payload.meta), 'ok');
+      renderMeta();
+    }).catch(function (err) { toast(err.message, 'err'); })
+      .then(function () { btn.disabled = false; S.busy--; });
+  });
+
+  /* ---------- hierarquia ---------- */
+  function children(level, name) {
+    var c = CHILD[level];
+    return c ? S.hier[c].filter(function (p) { return p.parent === name; }) : [];
+  }
+  function matches(p) { return !q || fold(p.name).indexOf(q) >= 0 || fold(p.email).indexOf(q) >= 0; }
+  function subtreeMatches(level, p) {
+    if (matches(p)) return true;
+    return children(level, p.name).some(function (c) { return subtreeMatches(CHILD[level], c); });
+  }
+  function hl(text) {
+    if (!q || !text) return esc(text);
+    var i = fold(text).indexOf(q);
+    if (i < 0) return esc(text);
+    return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+  }
+
+  function node(level, p, depth) {
+    if (!subtreeMatches(level, p)) return '';
+    var kids = children(level, p.name);
+    var id = level + ':' + p.name;
+    var isOpen = q ? true : open.has(id);
+    var meta = '';
+    if (level === 'gesn') {
+      var esnCount = kids.reduce(function (a, g) { return a + children('gsn', g.name).length; }, 0);
+      meta = kids.length + ' GSN · ' + esnCount + ' ESN';
+    } else if (level === 'gsn') meta = kids.length + ' ESN';
+    var edit = S.user.canEdit;
+    var h = '<div class="hnode" style="padding-left:' + (10 + depth * 28) + 'px">' +
+      '<button class="tog' + (kids.length ? '' : ' none') + (isOpen ? ' open' : '') + '" data-tog="' + esc(id) + '" aria-label="Abrir">' + ICON_CHEV + '</button>' +
+      '<span class="lvl ' + level + '">' + LEVELS[level] + '</span>' +
+      '<div><div class="hname">' + hl(p.name) + '</div><div class="hmail">' + (p.email ? hl(p.email) : 'sem e-mail') + '</div></div>' +
+      '<span class="hmeta">' + meta + '</span>';
+    if (edit) {
+      h += '<span class="hacts">' +
+        (CHILD[level] ? '<button class="add" data-add="' + CHILD[level] + '" data-parent="' + esc(p.name) + '">+ ' + LEVELS[CHILD[level]] + '</button>' : '') +
+        '<button class="icon-btn" title="Editar" data-hedit="' + level + '" data-name="' + esc(p.name) + '">' + ICON_EDIT + '</button>' +
+        '<button class="icon-btn" title="Remover" data-hdel="' + level + '" data-name="' + esc(p.name) + '">' + ICON_DEL + '</button></span>';
+    }
+    h += '</div>';
+    if (isOpen) kids.forEach(function (k) { h += node(CHILD[level], k, depth + 1); });
+    return h;
+  }
+
+  function renderHier() {
+    var H = S.hier;
+    var card = $('#hierCard');
+    var tree = '';
+    H.gesn.forEach(function (g) { tree += node('gesn', g, 0); });
+    // pessoas cujo superior não existe mais aparecem ao final para poderem ser corrigidas
+    var orphansGsn = H.gsn.filter(function (s) { return !H.gesn.some(function (g) { return g.name === s.parent; }); });
+    var orphansEsn = H.esn.filter(function (e) { return !H.gsn.some(function (s) { return s.name === e.parent; }); });
+    if (orphansGsn.length || orphansEsn.length) {
+      tree += '<div class="pop-sec" style="padding:12px 10px 4px">Sem superior válido</div>';
+      orphansGsn.forEach(function (s) { tree += node('gsn', s, 0); });
+      orphansEsn.forEach(function (e) { tree += node('esn', e, 0); });
+    }
+    if (!tree) tree = '<div class="empty">' + (q ? 'Ninguém encontrado para "' + esc(q) + '"' : 'Nenhuma pessoa na aba HIERARQUIA') + '</div>';
+
+    var keepFocus = document.activeElement && document.activeElement.id === 'hierSearch';
+    var caret = keepFocus ? document.activeElement.selectionStart : null;
+    card.innerHTML =
+      '<header class="card-h"><h2>Hierarquia</h2><span class="hint">GESN › GSN › ESN, gravada na aba HIERARQUIA. Renomear não altera as vendas já lançadas, só os próximos lançamentos.</span></header>' +
+      '<div class="hier-tools"><div class="search"><svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+      '<input id="hierSearch" type="search" placeholder="Buscar nome ou e-mail…" value="' + esc($('#hierSearch') ? $('#hierSearch').value : '') + '"></div>' +
+      '<button class="btn" id="hierOpenAll">Abrir tudo</button><button class="btn" id="hierCollapse">Recolher</button>' +
+      (S.user.canEdit ? '<button class="btn primary" data-add="gesn">+ Novo GESN</button>' : '') + '</div>' +
+      '<div class="hier-count">' + H.gesn.length + ' GESN · ' + H.gsn.length + ' GSN · ' + H.esn.length + ' ESN</div>' +
+      '<div class="hier-tree">' + tree + '</div>';
+
+    var s = $('#hierSearch');
+    if (keepFocus) { s.focus(); s.setSelectionRange(caret, caret); }
+    s.addEventListener('input', function () { q = fold(s.value); renderHier(); });
+    $('#hierOpenAll').onclick = function () {
+      H.gesn.forEach(function (g) { open.add('gesn:' + g.name); });
+      H.gsn.forEach(function (g) { open.add('gsn:' + g.name); });
+      Store.pref('hierOpen', Array.from(open)); renderHier();
+    };
+    $('#hierCollapse').onclick = function () { open.clear(); Store.pref('hierOpen', []); renderHier(); };
+    $all('[data-tog]', card).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-tog');
+        if (open.has(id)) open.delete(id); else open.add(id);
+        Store.pref('hierOpen', Array.from(open)); renderHier();
+      };
+    });
+    $all('[data-add]', card).forEach(function (b) {
+      b.onclick = function () { personModal('add', b.getAttribute('data-add'), { name: '', email: '', parent: b.getAttribute('data-parent') || '' }); };
+    });
+    $all('[data-hedit]', card).forEach(function (b) {
+      b.onclick = function () {
+        var lvl = b.getAttribute('data-hedit'), name = b.getAttribute('data-name');
+        personModal('edit', lvl, S.hier[lvl].find(function (p) { return p.name === name; }));
+      };
+    });
+    $all('[data-hdel]', card).forEach(function (b) {
+      b.onclick = function () { removePerson(b.getAttribute('data-hdel'), b.getAttribute('data-name')); };
+    });
+  }
+
+  function personModal(action, level, person) {
+    var parentLvl = PARENT[level];
+    var parentOpts = parentLvl ? S.hier[parentLvl].map(function (p) {
+      return '<option' + (p.name === person.parent ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+    }).join('') : '';
+    var html = '<h3>' + (action === 'add' ? 'Novo ' : 'Editar ') + LEVELS[level] + '</h3><form id="personForm">' +
+      '<div class="field"><label>Nome</label><input name="pname" required value="' + esc(person.name) + '" autocomplete="off"></div>' +
+      '<div class="field"><label>E-mail</label><input name="pemail" type="email" value="' + esc(person.email) + '" placeholder="nome@totvs.com.br" autocomplete="off"></div>' +
+      (parentLvl ? '<div class="field"><label>' + LEVELS[parentLvl] + ' (superior)</label><select name="pparent">' +
+        (person.parent ? '' : '<option value="">Selecione…</option>') + parentOpts + '</select></div>' : '') +
+      (action === 'edit' ? '<div class="field"><small>Mudar o nome aqui não altera as vendas já lançadas nas abas dos meses.</small></div>' : '') +
+      '<div class="modal-actions"><button type="button" class="btn" data-cancel>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>';
+    Modal.open(html, function (root) {
+      root.querySelector('[data-cancel]').onclick = Modal.close;
+      root.querySelector('#personForm').onsubmit = function (e) {
+        e.preventDefault();
+        var f = e.target;
+        var op = {
+          action: action, level: level, version: S.versions._hier,
+          name: f.elements.pname.value, email: f.elements.pemail.value, parent: f.elements.pparent ? f.elements.pparent.value : '', oldName: person.name
+        };
+        var btn = f.querySelector('button[type=submit]');
+        btn.disabled = true; btn.textContent = 'Salvando…';
+        saveHier(op).then(function (ok) { if (ok) Modal.close(); else { btn.disabled = false; btn.textContent = 'Salvar'; } });
+      };
+    });
+  }
+
+  function removePerson(level, name) {
+    var kids = children(level, name);
+    if (kids.length) { toast('Mova ou remova primeiro as ' + kids.length + ' pessoa(s) abaixo de ' + name + '.', 'err'); return; }
+    Modal.open('<h3>Remover ' + LEVELS[level] + '</h3><p>Remover <b>' + esc(name) + '</b> da aba HIERARQUIA? As vendas já lançadas com esse nome não mudam.</p>' +
+      '<div class="modal-actions"><button class="btn" data-cancel>Cancelar</button><button class="btn primary" data-ok>Remover</button></div>', function (root) {
+        root.querySelector('[data-cancel]').onclick = Modal.close;
+        root.querySelector('[data-ok]').onclick = function (e) {
+          e.target.disabled = true;
+          saveHier({ action: 'remove', level: level, name: name, version: S.versions._hier }).then(Modal.close);
+        };
+      });
+  }
+
+  function saveHier(op) {
+    S.busy++;
+    return api('saveHierarchy', op).then(function (res) {
+      S.hier = res.hierarchy; S.versions._hier = res.version; persist();
+      if (op.action === 'edit' && op.oldName !== op.name.trim().toUpperCase()) {
+        var oldId = op.level + ':' + op.oldName;
+        if (open.has(oldId)) { open.delete(oldId); open.add(op.level + ':' + op.name.trim().toUpperCase()); }
+      }
+      if (op.action === 'add' && PARENT[op.level]) open.add(PARENT[op.level] + ':' + op.parent);
+      toast('Hierarquia salva na planilha.', 'ok');
+      renderHier();
+      return true;
+    }).catch(function (e) {
+      toast(e.message, 'err', /atualizar/i.test(e.message) ? { label: 'Atualizar dados', fn: function () { refresh(); } } : null);
+      return false;
+    }).then(function (ok) { S.busy--; return ok; });
+  }
+
+  /* ---------- virada de ano ---------- */
+  var ICON_LINK = '<svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>';
+  function fmtStamp(s) { return s ? fmtDate(s.slice(0, 10)) + (s.length > 10 ? ' às ' + s.slice(11, 16) : '') : ''; }
+
+  function renderYear() {
+    var card = $('#yearCard');
+    var b = S.backup || { id: '', name: '', url: '', last: null };
+    var year = S.today.slice(0, 4);
+    card.innerHTML = '<header class="card-h"><h2>Virada de ano</h2><span class="hint">Backup da planilha e limpeza das vendas de JAN a DEZ</span></header>' +
+      '<form class="backup-form" id="backupForm"><label class="field-l" for="backupFolder">Pasta de backup no Google Drive</label>' +
+      '<div class="backup-row"><input id="backupFolder" placeholder="Cole o link da pasta (drive.google.com/drive/folders/…)" autocomplete="off">' +
+      '<button class="btn" type="submit">' + (b.id ? 'Trocar pasta' : 'Salvar pasta') + '</button></div>' +
+      '<p class="backup-cur">' + (b.id
+        ? 'Pasta atual: <a class="link" href="' + esc(b.url) + '" target="_blank">' + esc(b.name || b.id) + ' ' + ICON_LINK + '</a>'
+        : '<span class="muted">Nenhuma pasta definida. Ela precisa estar acessível para a conta que publicou o dashboard.</span>') + '</p></form>' +
+      (b.last ? '<p class="backup-cur">Último backup: <a class="link" href="' + esc(b.last.url) + '" target="_blank">' + esc(b.last.name) + ' ' + ICON_LINK + '</a>' +
+        '<span class="muted"> · ' + fmtStamp(b.last.at) + (b.last.by ? ' por ' + esc(b.last.by) : '') + '</span></p>' : '') +
+      '<div class="danger-zone"><div><b>Resetar o ano ' + year + '</b><p>Cria um backup completo na pasta acima e apaga as vendas das abas JAN a DEZ para começar o ano novo.</p></div>' +
+      '<button class="btn danger" id="btnResetYear"' + (b.id && S.user.canEdit ? '' : ' disabled title="Defina a pasta de backup primeiro"') + '>Resetar o ano…</button></div>';
+
+    var dis = !S.user.canEdit;
+    $all('#backupForm input, #backupForm button').forEach(function (el) { el.disabled = dis; });
+    $('#backupForm').onsubmit = function (e) {
+      e.preventDefault();
+      var input = $('#backupFolder'), btn = $('#backupForm button');
+      if (!input.value.trim()) { input.focus(); toast('Cole o link da pasta de backup.', 'err'); return; }
+      btn.disabled = true; btn.textContent = 'Conferindo…'; S.busy++;
+      api('saveBackupFolder', input.value).then(function (info) {
+        S.backup = info;
+        toast('Pasta de backup: ' + info.name, 'ok');
+        renderYear();
+      }).catch(function (err) {
+        toast(err.message, 'err');
+        btn.disabled = false; btn.textContent = b.id ? 'Trocar pasta' : 'Salvar pasta';
+      }).then(function () { S.busy--; });
+    };
+    $('#btnResetYear').onclick = resetModal;
+  }
+
+  function resetModal() {
+    var b = S.backup || {};
+    var year = S.today.slice(0, 4);
+    var total = S.all.length;
+    var html = '<h3>Resetar o ano ' + year + '</h3>' +
+      '<form id="resetForm" class="reset-form">' +
+      '<ol class="reset-steps">' +
+      '<li>Cria uma cópia completa da planilha na pasta <b>' + esc(b.name || b.id) + '</b>. Se o backup falhar, nada é apagado.</li>' +
+      '<li>Apaga as <b>' + fmtInt.format(total) + ' vendas</b> das abas JAN a DEZ e as marcações de cor.</li>' +
+      '<li>Mantém cabeçalhos, fórmulas, menus suspensos, Subtotais e as abas LISTA, HIERARQUIA e CONFIG.</li>' +
+      '</ol>' +
+      '<label class="check"><input type="checkbox" name="clearMeta"> Zerar também as metas dos 12 meses</label>' +
+      '<div class="field"><label for="resetYearInput">Para confirmar, digite o ano atual (<b>' + year + '</b>)</label>' +
+      '<input id="resetYearInput" name="year" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="' + year + '"></div>' +
+      '<p class="err-text" id="resetMsg" hidden></p>' +
+      '<div class="modal-actions"><button type="button" class="btn" data-cancel>Cancelar</button>' +
+      '<button class="btn danger" type="submit" disabled>Criar backup e resetar</button></div></form>';
+    Modal.open(html, function (root) {
+      root.querySelector('[data-cancel]').onclick = Modal.close;
+      var f = root.querySelector('#resetForm'), go = f.querySelector('button[type=submit]'), msg = root.querySelector('#resetMsg');
+      f.elements.year.addEventListener('input', function () { go.disabled = f.elements.year.value.trim() !== year; });
+      setTimeout(function () { f.elements.year.focus(); }, 0);
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        if (f.elements.year.value.trim() !== year) return;
+        go.disabled = true; go.textContent = 'Criando backup…';
+        root.querySelector('[data-cancel]').disabled = true;
+        msg.hidden = true;
+        S.busy++;
+        api('resetYear', { year: f.elements.year.value.trim(), clearMeta: f.elements.clearMeta.checked }).then(function (res) {
+          (res.months || []).forEach(applyMonthResult);
+          S.backup = res.backupInfo;
+          Modal.close();
+          renderData();
+          toast('Ano resetado: ' + fmtInt.format(res.cleared) + ' vendas apagadas. Backup salvo em ' + (S.backup.name || 'pasta de backup') + '.', 'ok',
+            { label: 'Abrir backup', fn: function () { window.open(res.backup.url, '_blank'); } });
+        }).catch(function (err) {
+          msg.textContent = err.message; msg.hidden = false;
+          go.disabled = false; go.textContent = 'Criar backup e resetar';
+          root.querySelector('[data-cancel]').disabled = false;
+        }).then(function () { S.busy--; });
+      };
+    });
+  }
+
+  function render() {
+    $('#readonlyNote').hidden = !!S.user.canEdit;
+    renderMeta();
+    renderHier();
+    renderYear();
+  }
+  return { render: render };
+})();
+</script>

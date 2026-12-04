@@ -1,0 +1,256 @@
+<script>
+/* ============================================================ gráficos SVG
+ * Três formas: colunas com marcador de meta, linhas (acumulado) e barras horizontais (rankings).
+ * Cada gráfico se redesenha quando o card muda de largura.
+ */
+var Charts = (function () {
+  var specs = new WeakMap();
+  var ro = new ResizeObserver(function (entries) {
+    entries.forEach(function (en) { var s = specs.get(en.target); if (s) draw(en.target, s); });
+  });
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  function mount(el, spec) {
+    if (!specs.has(el)) ro.observe(el);
+    specs.set(el, spec);
+    draw(el, spec);
+  }
+  function redrawAll() { $all('.chart').forEach(function (el) { var s = specs.get(el); if (s) draw(el, s); }); }
+  function draw(el, spec) {
+    var w = el.clientWidth;
+    if (!w) return;
+    if (spec.kind === 'columns') columns(el, spec, w);
+    else if (spec.kind === 'lines') lines(el, spec, w);
+    else if (spec.kind === 'rank') rank(el, spec, w);
+    else if (spec.kind === 'stack') stack(el, spec, w);
+  }
+
+  /** Escala "bonita" de 0 até max. */
+  function niceTicks(max, count) {
+    if (!(max > 0)) return [0, 1];
+    var raw = max / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var step = [1, 2, 2.5, 5, 10].map(function (m) { return m * mag; }).find(function (s) { return s >= raw; });
+    var out = [];
+    for (var v = 0; v <= max + step * .001; v += step) out.push(v);
+    if (out[out.length - 1] < max) out.push(out[out.length - 1] + step);
+    return out;
+  }
+
+  function yAxis(ticks, y, left, right) {
+    return ticks.map(function (t) {
+      return '<line class="grid-line" x1="' + left + '" x2="' + right + '" y1="' + y(t) + '" y2="' + y(t) + '"/>' +
+        '<text x="' + (left - 8) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + esc(moneyShort(t)) + '</text>';
+    }).join('');
+  }
+
+  /* ---------- colunas + marcador de meta ---------- */
+  function columns(el, s, W) {
+    var H = s.height || 260, m = { t: 12, r: 8, b: 26, l: 64 };
+    var n = s.categories.length;
+    var max = Math.max.apply(null, s.values.concat(s.targets.map(function (v) { return v || 0; })).concat([0]));
+    if (!(max > 0)) { el.innerHTML = '<div class="empty">Sem valores para o período e filtros escolhidos</div>'; return; }
+    var ticks = niceTicks(max, 4), top = ticks[ticks.length - 1];
+    var iw = W - m.l - m.r, ih = H - m.t - m.b, band = iw / n;
+    // duas barras por mês: Meta (neutra) e Recorrente (azul; verde quando atinge a meta)
+    var bw = Math.max(6, Math.min(30, band * .3)), gap = 3;
+    var y = function (v) { return m.t + ih - (v / top) * ih; };
+    var c1 = cssVar('--series-1'), cMeta = cssVar('--meta-bar'), cGood = cssVar('--good');
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="' + esc(s.title || '') + '">';
+    svg += yAxis(ticks, y, m.l, W - m.r);
+    var bar = function (x, v, color) {
+      if (!(v > 0)) return '';
+      var hgt = Math.max(1, y(0) - y(v)), r = Math.min(4, bw / 2, hgt);
+      return '<path fill="' + color + '" d="' + roundTop(x, y(v), bw, hgt, r) + '"/>';
+    };
+    var colorOf = function (i) { var t = s.targets[i]; return t > 0 && (s.values[i] || 0) >= t ? cGood : c1; };
+    s.categories.forEach(function (cat, i) {
+      var cx = m.l + band * i + band / 2, v = s.values[i] || 0, t = s.targets[i];
+      var on = s.highlight && s.highlight.has(cat);
+      var dim = s.highlight && !on ? ' class="dim"' : '';
+      if (on) svg += '<rect class="sel-band" x="' + (cx - band / 2 + 2) + '" y="' + m.t + '" width="' + (band - 4) + '" height="' + (ih + m.b - 2) + '" rx="8"/>';
+      svg += '<g' + dim + '>';
+      svg += '<rect class="hover-band" x="' + (cx - band / 2 + 2) + '" y="' + m.t + '" width="' + (band - 4) + '" height="' + (ih + m.b - 2) + '" rx="8" data-i="' + i + '"/>';
+      svg += bar(cx - bw - gap / 2, t, cMeta);
+      svg += bar(cx + gap / 2, v, colorOf(i));
+      svg += '<text x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle"' + (on ? ' class="val"' : '') + '>' + esc(cat) + '</text>';
+      svg += '</g>';
+    });
+    svg += '<line class="axis-line" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+    s.categories.forEach(function (cat, i) {
+      svg += '<rect class="hit' + (s.onPick ? ' pick' : '') + '" x="' + (m.l + band * i) + '" y="' + m.t + '" width="' + band + '" height="' + (ih + m.b) + '" data-i="' + i + '"/>';
+    });
+    svg += '</svg>';
+    el.innerHTML = svg;
+    bindHover(el, function (i) {
+      var v = s.values[i] || 0, t = s.targets[i];
+      var hint = s.onPick ? '<div class="tip-hint">' + (s.highlight && s.highlight.size === 1 && s.highlight.has(s.categories[i]) ? 'Clique para voltar a todos os meses' : 'Clique para filtrar ' + esc(s.categories[i])) + '</div>' : '';
+      return '<div class="t">' + esc(s.categories[i]) + '</div>' +
+        tipRow(s.seriesName, money(v), colorOf(i)) +
+        tipRow(s.targetName, t ? money(t) : 'não definida', cMeta) +
+        (t ? tipRow(v >= t ? 'Meta atingida' : 'Atingido', pct(v / t)) : '') + hint;
+    });
+    if (s.onPick) $all('.hit', el).forEach(function (h) {
+      h.addEventListener('click', function (e) { e.stopPropagation(); Tip.hide(); s.onPick(+h.getAttribute('data-i')); });
+    });
+  }
+
+
+
+  function roundTop(x, y, w, h, r) {
+    return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y +
+      'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
+  }
+
+  /* ---------- linhas (acumulado) ---------- */
+  function lines(el, s, W) {
+    var H = s.height || 260, m = { t: 12, r: 64, b: 26, l: 64 };
+    var n = s.categories.length;
+    var all = [];
+    s.series.forEach(function (se) { all = all.concat(se.values.filter(function (v) { return v != null; })); });
+    var max = Math.max.apply(null, all.concat([0]));
+    if (!(max > 0)) { el.innerHTML = '<div class="empty">Sem valores para o período e filtros escolhidos</div>'; return; }
+    var ticks = niceTicks(max, 4), top = ticks[ticks.length - 1];
+    var iw = W - m.l - m.r, ih = H - m.t - m.b, step = n > 1 ? iw / (n - 1) : 0;
+    var x = function (i) { return m.l + step * i; };
+    var y = function (v) { return m.t + ih - (v / top) * ih; };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="' + esc(s.title || '') + '">';
+    svg += yAxis(ticks, y, m.l, W - m.r);
+    s.categories.forEach(function (cat, i) {
+      svg += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(cat) + '</text>';
+    });
+    svg += '<line class="axis-line" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+    svg += '<line class="crosshair" x1="0" x2="0" y1="' + m.t + '" y2="' + y(0) + '" stroke="' + cssVar('--border-strong') + '" stroke-dasharray="3 3" visibility="hidden"/>';
+    var surf = cssVar('--surface-1');
+    s.series.forEach(function (se) {
+      var color = cssVar(se.colorVar), d = '', lastI = -1;
+      se.values.forEach(function (v, i) { if (v == null) return; d += (d ? 'L' : 'M') + x(i) + ',' + y(v); lastI = i; });
+      svg += '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" ' + (se.dash ? 'stroke-dasharray="6 4"' : '') + '/>';
+      if (lastI >= 0 && !se.noLabel) {
+        var lv = se.values[lastI];
+        svg += '<circle cx="' + x(lastI) + '" cy="' + y(lv) + '" r="4.5" fill="' + color + '" stroke="' + surf + '" stroke-width="2"/>';
+        svg += '<text class="val" x="' + (x(lastI) + 8) + '" y="' + (y(lv) + 4 + (se.labelOffset || 0)) + '">' + esc(moneyShort(lv)) + '</text>';
+      }
+      se.values.forEach(function (v, i) {
+        if (v == null) return;
+        svg += '<circle class="pt" data-i="' + i + '" cx="' + x(i) + '" cy="' + y(v) + '" r="4" fill="' + color + '" stroke="' + surf + '" stroke-width="2" visibility="hidden"/>';
+      });
+    });
+    s.categories.forEach(function (cat, i) {
+      var half = step / 2 || iw / 2;
+      svg += '<rect class="hit" x="' + (x(i) - half) + '" y="' + m.t + '" width="' + (half * 2) + '" height="' + (ih + m.b) + '" data-i="' + i + '"/>';
+    });
+    svg += '</svg>';
+    el.innerHTML = svg;
+    var cross = el.querySelector('.crosshair');
+    bindHover(el, function (i) {
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+      $all('.pt', el).forEach(function (p) { p.setAttribute('visibility', +p.getAttribute('data-i') === i ? 'visible' : 'hidden'); });
+      var h = '<div class="t">até ' + esc(s.categories[i]) + '</div>';
+      s.series.forEach(function (se) { h += tipRow(se.name, se.values[i] == null ? '—' : money(se.values[i]), cssVar(se.colorVar), true); });
+      if (s.series.length === 2 && s.series[1].values[i]) h += tipRow('Atingido', pct(s.series[0].values[i] / s.series[1].values[i]));
+      return h;
+    }, function () {
+      cross.setAttribute('visibility', 'hidden');
+      $all('.pt', el).forEach(function (p) { p.setAttribute('visibility', 'hidden'); });
+    });
+  }
+
+  /* ---------- ranking em lista: nome e valor numa linha, barra fina embaixo ---------- */
+  function rank(el, s, W) {
+    var all = s.items.filter(function (it) { return it.value !== 0; });
+    var q = s.query ? fold(s.query) : '';
+    if (!all.length) { el.innerHTML = '<div class="empty">Sem valores para o período e filtros escolhidos</div>'; return; }
+    var total = all.reduce(function (a, b) { return a + b.value; }, 0);
+    var max = Math.max.apply(null, all.map(function (it) { return it.value; }));
+    var ranked = all.map(function (it, i) { return { it: it, pos: i + 1 }; });
+    var list = q ? ranked.filter(function (x) { return fold(x.it.label).indexOf(q) >= 0; }) : ranked;
+    if (s.limit) list = list.slice(0, s.limit);
+    if (!list.length) { el.innerHTML = '<div class="empty">Nada encontrado para "' + esc(s.query) + '"</div>'; return; }
+    var rowH = 40, H = list.length * rowH;
+    var c1 = cssVar('--series-1'), track = cssVar('--surface-3');
+    var posW = s.showRank ? 26 : 0;
+    var valueW = s.showCount ? 210 : 130;
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="' + esc(s.title || '') + '">';
+    list.forEach(function (x, i) {
+      var it = x.it, y = i * rowH, barW = W - posW;
+      var share = total ? it.value / total : 0;
+      svg += '<rect class="hover-band" x="-6" y="' + (y + 1) + '" width="' + (W + 12) + '" height="' + (rowH - 2) + '" rx="6" data-i="' + i + '"/>';
+      if (s.showRank) svg += '<text class="rank-pos" x="0" y="' + (y + 17) + '">' + x.pos + '</text>';
+      svg += '<text class="rank-label" x="' + posW + '" y="' + (y + 17) + '">' + esc(fitText(it.label || '(sem preenchimento)', W - posW - valueW - 8, 12)) + '</text>';
+      svg += '<text class="rank-value" x="' + W + '" y="' + (y + 17) + '" text-anchor="end">' + esc(moneyShort(it.value)) +
+        '<tspan class="rank-share" dx="6">' + pct(share) + (s.showCount && it.count != null ? ' · ' + fmtInt.format(it.count) + ' prop.' : '') + '</tspan></text>';
+      var fw = max > 0 ? Math.max(3, (Math.max(0, it.value) / max) * barW) : 0;
+      svg += '<rect x="' + posW + '" y="' + (y + 25) + '" width="' + barW + '" height="6" rx="3" fill="' + track + '"/>';
+      svg += '<rect x="' + posW + '" y="' + (y + 25) + '" width="' + fw + '" height="6" rx="3" fill="' + c1 + '"/>';
+      svg += '<rect class="hit" x="-6" y="' + y + '" width="' + (W + 12) + '" height="' + rowH + '" data-i="' + i + '"/>';
+    });
+    svg += '</svg>';
+    el.innerHTML = svg;
+    bindHover(el, function (i) {
+      var x = list[i], it = x.it;
+      return '<div class="t">' + x.pos + 'º · ' + esc(it.label || '(sem preenchimento)') + '</div>' + tipRow(s.valueName || 'Valor', money(it.value), c1) +
+        tipRow('Participação', pct(total ? it.value / total : 0)) + (it.count != null ? tipRow('Propostas', fmtInt.format(it.count)) : '');
+    });
+  }
+
+  /* ---------- composição: uma barra dividida + legenda com valores ---------- */
+  function stack(el, s, W) {
+    var total = s.items.reduce(function (a, b) { return a + Math.max(0, b.value); }, 0);
+    if (!(total > 0)) { el.innerHTML = '<div class="empty">Sem valores para o período e filtros escolhidos</div>'; return; }
+    var H = 28, gap = 2, x = 0, surf = cssVar('--surface-1');
+    var parts = s.items.map(function (it, i) { return { it: it, i: i, color: cssVar('--cat-' + (i + 1)) }; });
+    var visible = parts.filter(function (p) { return p.it.value > 0; });
+    var usable = W - gap * (visible.length - 1);
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="' + esc(s.title || '') + '">';
+    svg += '<clipPath id="stk-clip-' + el.id + '"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="6"/></clipPath><g clip-path="url(#stk-clip-' + el.id + ')">';
+    visible.forEach(function (p, k) {
+      var w = Math.max(2, (p.it.value / total) * usable);
+      svg += '<rect x="' + x + '" y="0" width="' + w + '" height="' + H + '" fill="' + p.color + '"/>';
+      svg += '<rect class="hit" x="' + x + '" y="0" width="' + w + '" height="' + H + '" data-i="' + p.i + '"/>';
+      x += w + gap;
+    });
+    svg += '</g></svg>';
+    var legend = '<div class="stack-legend">' + parts.map(function (p) {
+      var share = total ? Math.max(0, p.it.value) / total : 0;
+      return '<div class="sl-item" data-i="' + p.i + '"><span class="legend-sw" style="background:' + p.color + '"></span><span class="sl-name">' + esc(p.it.label) +
+        '</span><span class="sl-val">' + (p.it.value ? esc(moneyShort(p.it.value)) : '—') + '</span><span class="sl-pct">' + (p.it.value ? pct(share) : '') + '</span></div>';
+    }).join('') + '</div>';
+    el.innerHTML = svg + legend;
+    bindHover(el, function (i) {
+      var p = parts[i];
+      return '<div class="t">' + esc(p.it.label) + '</div>' + tipRow('Vendido', money(p.it.value), p.color) + tipRow('Participação', pct(p.it.value / total));
+    });
+  }
+
+  /** Corta o texto com "…" para caber na largura (mede com a mesma fonte do gráfico). */
+  var measureCtx = document.createElement('canvas').getContext('2d');
+  function fitText(text, width, size) {
+    measureCtx.font = (size || 11) + 'px Inter, system-ui, sans-serif';
+    if (measureCtx.measureText(text).width <= width) return text;
+    var lo = 0, hi = text.length;
+    while (lo < hi) {
+      var mid = (lo + hi + 1) >> 1;
+      if (measureCtx.measureText(text.slice(0, mid) + '…').width <= width) lo = mid; else hi = mid - 1;
+    }
+    return text.slice(0, lo).trim() + '…';
+  }
+
+  function bindHover(el, html, onLeave) {
+    var bands = $all('.hover-band', el);
+    $all('.hit', el).forEach(function (h) {
+      var i = +h.getAttribute('data-i');
+      h.addEventListener('mousemove', function (e) {
+        bands.forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-i') === i); });
+        Tip.show(html(i), e.clientX, e.clientY);
+      });
+      h.addEventListener('mouseleave', function () {
+        bands.forEach(function (b) { b.classList.remove('on'); });
+        Tip.hide();
+        if (onLeave) onLeave();
+      });
+    });
+  }
+
+  return { mount: mount, redrawAll: redrawAll, cssVar: cssVar, specOf: function (el) { return specs.get(el); } };
+})();
+</script>

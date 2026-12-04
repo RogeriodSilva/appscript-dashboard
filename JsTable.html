@@ -1,0 +1,443 @@
+<script>
+/* ============================================================ tabela de propostas */
+var Table = (function () {
+  /** Itens por página: padrão 15, a pessoa pode mudar no campo "Mostrar" (fica salvo no navegador). */
+  var PAGE_DEFAULT = 15, PAGE_MAX = 1000;
+  var PAGE = clampPage(Store.pref('pageSize') || PAGE_DEFAULT);
+  function clampPage(n) { n = Math.round(Number(n)); return n >= 1 ? Math.min(n, PAGE_MAX) : PAGE_DEFAULT; }
+  var st = {
+    search: '',
+    sort: { key: null, dir: 1 },
+    filters: {},          // key -> { kind:'list', set:Set } | { kind:'rule', text, rule } | { kind:'marks', p:Set, o:Set }
+    hidden: null,         // colunas escondidas (começa no "Padrão" se a pessoa nunca escolheu)
+    page: 0,
+    view: []
+  };
+  var FUNNEL = '<svg viewBox="0 0 24 24" class="ic"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>';
+  var LIST_LIMIT = 80;
+
+  /**
+   * Visão "Padrão" da tabela: o que mais se consulta no dia a dia — situação da proposta,
+   * quem vendeu, para quem, quanto (recorrente, saastizado, CDU) e há quanto tempo chegou.
+   */
+  var DEFAULT_COLS = ['mes', 'status', 'classif', 'proposta', 'oportunidade', 'razao', 'segmento', 'gsn', 'esn', 'recorrente', 'saastizado', 'cdu', 'dataChegada'];
+  function defaultHidden() {
+    return columns().filter(function (c) { return DEFAULT_COLS.indexOf(c.key) < 0; }).map(function (c) { return c.key; });
+  }
+  function hiddenSet() {
+    if (!st.hidden) {
+      if (!S.cols.length) return new Set(); // colunas ainda não chegaram: decide depois
+      var saved = Store.pref('hiddenCols');
+      st.hidden = new Set(Array.isArray(saved) ? saved : defaultHidden());
+    }
+    return st.hidden;
+  }
+  /** 'padrao', 'todas' ou 'personalizada'. */
+  function colPreset() {
+    var h = hiddenSet();
+    if (!h.size) return 'todas';
+    var d = defaultHidden();
+    return d.length === h.size && d.every(function (k) { return h.has(k); }) ? 'padrao' : 'personalizada';
+  }
+  function setHidden(keys) { st.hidden = new Set(keys); Store.pref('hiddenCols', keys); }
+
+  /** Colunas da tabela: Mês + todas as da planilha (Marcações é fixa e fica à parte). */
+  function columns() {
+    return [{ key: 'mes', label: 'MÊS', type: 'text' }].concat(S.cols);
+  }
+  function cellVal(row, key) { return key === 'mes' ? row.m : row.v[S.ci[key]]; }
+
+  /* ---------- marcações ---------- */
+  function legendItems(type) { return (S.legend.items || []).filter(function (i) { return i.type === type; }); }
+  function legendFor(type, mark) {
+    if (!mark) return null;
+    return legendItems(type).find(function (i) { return i.color === mark.c; }) || null;
+  }
+  function markKey(type, mark) { if (!mark) return 'none'; var l = legendFor(type, mark); return l ? l.color : 'other'; }
+  function textOn(hex) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
+    var r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16);
+    return (r * 299 + g * 587 + b * 114) / 1000 > 140 ? '#1a1a1a' : '#ffffff';
+  }
+  function markBadge(row, type) {
+    var mark = type === 'proposta' ? row.mp : row.mo;
+    if (!mark) return '';
+    var l = legendFor(type, mark);
+    var title = (type === 'proposta' ? 'Proposta: ' : 'Oportunidade: ') + (l ? l.label : 'cor ' + mark.c + ' (fora da LEGENDA)');
+    return '<button class="mark' + (l ? '' : ' unknown') + '" data-mark="' + row.id + '" style="background:' + mark.c + ';color:' + textOn(mark.c) + '" title="' + esc(title) + '">' +
+      (type === 'proposta' ? 'PROP' : 'OPOR') + '</button>';
+  }
+  function marksCell(row) {
+    var b = markBadge(row, 'proposta') + markBadge(row, 'oportunidade');
+    return '<div class="marks">' + (b || '<button class="mark-add" data-mark="' + row.id + '">+ marcar</button>') + '</div>';
+  }
+
+  function openMarkMenu(btn, row) {
+    var canEdit = S.user.canEdit;
+    var sec = function (type, title) {
+      var cur = markKey(type, type === 'proposta' ? row.mp : row.mo);
+      var h = '<div class="pop-sec">' + title + ' <span class="muted">· ' + esc(cellVal(row, type) || 'vazio') + '</span></div>';
+      legendItems(type).forEach(function (l) {
+        h += '<label class="pop-item"><input type="radio" name="mk-' + type + '" value="' + l.color + '" ' + (cur === l.color ? 'checked' : '') + (canEdit ? '' : ' disabled') +
+          '><span class="legend-sw" style="background:' + l.color + '"></span><span>' + esc(l.label) + '</span></label>';
+      });
+      if (cur === 'other') {
+        var mk = type === 'proposta' ? row.mp : row.mo;
+        h += '<label class="pop-item"><input type="radio" name="mk-' + type + '" value="other" checked disabled><span class="legend-sw" style="background:' + mk.c + '"></span><span class="muted">Cor fora da LEGENDA</span></label>';
+      }
+      h += '<label class="pop-item"><input type="radio" name="mk-' + type + '" value="none" ' + (cur === 'none' ? 'checked' : '') + (canEdit ? '' : ' disabled') + '><span class="legend-sw" style="background:transparent;border-style:dashed"></span><span>Sem marcação</span></label>';
+      return h;
+    };
+    var html = sec('proposta', 'Proposta') + sec('oportunidade', 'Oportunidade');
+    if (!S.legend.found) html += '<p class="rule-help">Não encontrei a tabela <b>LEGENDA</b> na planilha. Crie uma aba LEGENDA (ou um bloco com o título LEGENDA) com as cores de PROPOSTA e OPORTUNIDADE.</p>';
+    if (!canEdit) html += '<p class="rule-help">Modo leitura: você não pode alterar marcações.</p>';
+    var pop = Pop.open(btn, html, { minWidth: 280 });
+    $all('input[type=radio]', pop).forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var type = inp.name.slice(3);
+        var item = inp.value === 'none' ? null : legendItems(type).find(function (l) { return l.color === inp.value; });
+        Pop.close();
+        saveMark(row, type, item);
+      });
+    });
+  }
+
+  function saveMark(row, type, item) {
+    var prop = type === 'proposta' ? 'mp' : 'mo';
+    var before = row[prop];
+    var after = item ? { c: item.color, b: item.bold !== false } : null;
+    row[prop] = after; row.raw[prop] = after;   // otimista
+    S.busy++;
+    render();
+    markSaving(row.id, true);
+    api('setMark', {
+      month: row.m, row: row.r, field: type, color: item ? item.color : null, bold: item ? item.bold !== false : false,
+      expect: { proposta: cellVal(row, 'proposta'), oportunidade: cellVal(row, 'oportunidade'), razao: cellVal(row, 'razao') }
+    }).then(function (res) {
+      if (res && res.conflict) {
+        row[prop] = before; row.raw[prop] = before;
+        toast(res.message, 'err', { label: 'Atualizar dados', fn: function () { refresh(); } });
+      } else {
+        applyMonthResult(res);
+        applyMain();
+        toast('Marcação salva na planilha.', 'ok');
+      }
+    }).catch(function (e) {
+      row[prop] = before; row.raw[prop] = before;
+      toast('Não foi possível salvar a marcação: ' + e.message, 'err');
+    }).then(function () { S.busy--; render(); });
+  }
+  function markSaving(id, on) {
+    $all('[data-mark="' + id + '"]').forEach(function (b) { b.classList.toggle('saving', on); });
+  }
+
+  /* ---------- filtros das colunas ---------- */
+  function hasFilter(key) {
+    var f = st.filters[key];
+    if (!f) return false;
+    if (f.kind === 'list') return f.set.size > 0;
+    if (f.kind === 'marks') return f.p.size > 0 || f.o.size > 0;
+    return !f.rule.empty;
+  }
+  function passCol(row, except) {
+    for (var key in st.filters) {
+      if (key === except || !hasFilter(key)) continue;
+      var f = st.filters[key];
+      if (f.kind === 'marks') {
+        if (f.p.size && !f.p.has(markKey('proposta', row.mp))) return false;
+        if (f.o.size && !f.o.has(markKey('oportunidade', row.mo))) return false;
+      } else if (f.kind === 'list') {
+        if (!f.set.has(String(cellVal(row, key) == null ? '' : cellVal(row, key)))) return false;
+      } else if (!f.rule.test(cellVal(row, key))) return false;
+    }
+    return true;
+  }
+  function passSearch(row) {
+    if (!st.search) return true;
+    var q = st.search;
+    if (fold(row.m).indexOf(q) >= 0) return true;
+    for (var i = 0; i < row.v.length; i++) {
+      var v = row.v[i], t = S.cols[i].type;
+      var s = t === 'date' ? fmtDate(v) : t === 'num' ? String(v) + ' ' + fmtNum.format(v) : v;
+      if (fold(s).indexOf(q) >= 0) return true;
+    }
+    return false;
+  }
+
+  function openColFilter(btn, col) {
+    var key = col.key;
+    if (key === '_marks') return openMarksFilter(btn);
+    var base = S.rows.filter(function (r) { return passCol(r, key) && passSearch(r); });
+    var distinct = {};
+    base.forEach(function (r) { var v = cellVal(r, key); v = v == null ? '' : String(v); distinct[v] = (distinct[v] || 0) + 1; });
+    var keys = Object.keys(distinct);
+    var useList = key === 'mes' || (col.type === 'text' && keys.length <= LIST_LIMIT) || (st.filters[key] && st.filters[key].kind === 'list');
+    if (useList) {
+      var f = st.filters[key] && st.filters[key].kind === 'list' ? st.filters[key] : (st.filters[key] = { kind: 'list', set: new Set() });
+      f.set.forEach(function (v) { if (!(v in distinct)) distinct[v] = 0; });
+      keys = Object.keys(distinct);
+      if (key === 'mes') keys.sort(function (a, b) { return MONTHS.indexOf(a) - MONTHS.indexOf(b); });
+      else keys.sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+      var opts = keys.map(function (k) { return { value: k, label: k === '' ? '(vazio)' : k, count: distinct[k] }; });
+      var html = checklistHtml(opts, f.set) + '<div class="pop-actions"><button class="link" data-rules>usar regras</button><button class="btn sm" data-close>Fechar</button></div>';
+      var pop = Pop.open(btn, html, { minWidth: 260 });
+      bindChecklist(pop, f.set, function () { st.page = 0; render(); });
+      pop.querySelector('[data-close]').onclick = function () { Pop.close(); };
+      pop.querySelector('[data-rules]').onclick = function () { delete st.filters[key]; openRuleFilter(btn, col); };
+    } else {
+      openRuleFilter(btn, col);
+    }
+  }
+
+  function openRuleFilter(btn, col) {
+    var key = col.key;
+    var cur = st.filters[key] && st.filters[key].kind === 'rule' ? st.filters[key].text : '';
+    var help = col.type === 'text'
+      ? 'Digite um trecho para mostrar o que contém. <code>=texto</code> exato, <code>!texto</code> ou <code>!=texto</code> exclui, <code>*</code> é coringa (<code>=GONDOLA*</code>). <code>vazio</code> / <code>!vazio</code>. Separe condições com <code>;</code>.'
+      : 'Use <code>=</code> <code>!=</code> <code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code>' + (col.type === 'date' ? ' com datas em <code>dd/mm/aaaa</code>' : '') +
+        '. Entre dois valores: <code>' + (col.type === 'date' ? '&gt;=01/03/2026 &lt;01/04/2026' : '&gt;=1000 &lt;5000') + '</code>. <code>vazio</code> / <code>!vazio</code>. Separe condições com <code>;</code>.';
+    var html = '<div class="pop-sec">' + esc(col.label) + '</div><input class="rule-input" placeholder="' + (col.type === 'text' ? 'ex.: =GONDOLA*; !teste' : col.type === 'date' ? 'ex.: >=01/03/2026' : 'ex.: >=1000 <5000') +
+      '" value="' + esc(cur) + '"><div class="rule-help" data-msg>' + help + '</div>' +
+      '<div class="pop-actions">' + (col.type === 'text' ? '<button class="link" data-list>usar lista</button>' : '<span></span>') +
+      '<span><button class="btn sm" data-clear>Limpar</button> <button class="btn sm primary" data-apply>Aplicar</button></span></div>';
+    var pop = Pop.open(btn, html, { minWidth: 320 });
+    var inp = pop.querySelector('.rule-input'), msg = pop.querySelector('[data-msg]');
+    var apply = function (close) {
+      var text = inp.value.trim();
+      if (!text) { delete st.filters[key]; st.page = 0; render(); if (close) Pop.close(); return; }
+      try {
+        var rule = parseRule(text, col.type);
+        st.filters[key] = { kind: 'rule', text: text, rule: rule };
+        inp.classList.remove('err'); msg.innerHTML = help;
+        st.page = 0; render();
+        if (close) Pop.close();
+      } catch (e) {
+        inp.classList.add('err'); msg.textContent = e.message;
+      }
+    };
+    var timer;
+    inp.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { apply(false); }, 350); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') apply(true); });
+    pop.querySelector('[data-apply]').onclick = function () { apply(true); };
+    pop.querySelector('[data-clear]').onclick = function () { inp.value = ''; apply(true); };
+    var l = pop.querySelector('[data-list]');
+    if (l) l.onclick = function () { st.filters[key] = { kind: 'list', set: new Set() }; openColFilter(btn, col); };
+  }
+
+  function openMarksFilter(btn) {
+    var f = st.filters._marks || (st.filters._marks = { kind: 'marks', p: new Set(), o: new Set() });
+    var base = S.rows.filter(function (r) { return passCol(r, '_marks') && passSearch(r); });
+    var section = function (type, title, set) {
+      var counts = {};
+      base.forEach(function (r) { var k = markKey(type, type === 'proposta' ? r.mp : r.mo); counts[k] = (counts[k] || 0) + 1; });
+      var opts = legendItems(type).map(function (l) {
+        return { value: l.color, label: l.label, count: counts[l.color] || 0, html: '<span class="legend-sw" style="background:' + l.color + ';display:inline-block;vertical-align:-2px;margin-right:6px"></span>' + esc(l.label) };
+      });
+      if (counts.other) opts.push({ value: 'other', label: 'Cor fora da LEGENDA', count: counts.other });
+      opts.push({ value: 'none', label: 'Sem marcação', count: counts.none || 0 });
+      return '<div data-sec="' + type + '"><div class="pop-sec">' + title + '</div>' + checklistHtml(opts, set) + '</div>';
+    };
+    var html = section('proposta', 'Proposta', f.p) + section('oportunidade', 'Oportunidade', f.o) +
+      '<div class="pop-actions"><span></span><button class="btn sm" data-close>Fechar</button></div>';
+    var pop = Pop.open(btn, html, { minWidth: 280 });
+    bindChecklist(pop.querySelector('[data-sec=proposta]'), f.p, function () { st.page = 0; render(); });
+    bindChecklist(pop.querySelector('[data-sec=oportunidade]'), f.o, function () { st.page = 0; render(); });
+    pop.querySelector('[data-close]').onclick = function () { Pop.close(); };
+  }
+
+  /* ---------- seleção de colunas ---------- */
+  function renderColPicker() {
+    var n = columns().length - hiddenSet().size, preset = colPreset();
+    var txt = preset === 'padrao' ? 'Padrão' : preset === 'todas' ? 'Todas (' + n + ')' : n + ' de ' + columns().length;
+    $('#colPicker').innerHTML = '<button class="dd-btn' + (preset === 'personalizada' ? ' on' : '') + '" id="btnCols"><span class="k">Colunas</span><span class="v">' + txt +
+      '</span><svg viewBox="0 0 24 24" class="ic"><path d="M6 9l6 6 6-6"/></svg></button>';
+    $('#btnCols').onclick = function () {
+      var html = '<div class="col-presets" role="group" aria-label="Visão das colunas">' +
+        '<button class="col-preset' + (preset === 'padrao' ? ' on' : '') + '" data-preset="padrao" title="' + esc(DEFAULT_COLS.map(function (k) { var c = columns().find(function (x) { return x.key === k; }); return c ? c.label : k; }).join(', ')) + '">Padrão</button>' +
+        '<button class="col-preset' + (preset === 'todas' ? ' on' : '') + '" data-preset="todas">Todas</button>' +
+        '<span class="col-preset-txt">' + (preset === 'personalizada' ? 'Personalizada' : '') + '</span></div>' +
+        '<input class="pop-search" type="search" placeholder="Buscar coluna…"><div class="pop-list">' +
+        columns().map(function (c) {
+          return '<label class="pop-item" data-search="' + esc(fold(c.label)) + '"><input type="checkbox" value="' + c.key + '" ' + (hiddenSet().has(c.key) ? '' : 'checked') + '><span>' + esc(c.label) + '</span></label>';
+        }).join('') + '</div><div class="pop-actions"><span></span><button class="btn sm" data-close>Fechar</button></div>';
+      var pop = Pop.open($('#btnCols'), html, { minWidth: 260 });
+      var search = pop.querySelector('.pop-search');
+      search.addEventListener('input', function () {
+        var q = fold(search.value);
+        $all('.pop-item', pop).forEach(function (it) { it.hidden = q && it.getAttribute('data-search').indexOf(q) < 0; });
+      });
+      $all('input[type=checkbox]', pop).forEach(function (b) {
+        b.onchange = function () {
+          var h = hiddenSet();
+          if (b.checked) h.delete(b.value); else h.add(b.value);
+          setHidden(Array.from(h)); render(true); syncPresets();
+        };
+      });
+      var syncPresets = function () {
+        var p = colPreset();
+        $all('[data-preset]', pop).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-preset') === p); });
+        pop.querySelector('.col-preset-txt').textContent = p === 'personalizada' ? 'Personalizada' : '';
+        $all('input[type=checkbox]', pop).forEach(function (b) { b.checked = !hiddenSet().has(b.value); });
+      };
+      $all('[data-preset]', pop).forEach(function (x) {
+        x.onclick = function () { setHidden(x.getAttribute('data-preset') === 'padrao' ? defaultHidden() : []); render(true); syncPresets(); };
+      });
+      pop.querySelector('[data-close]').onclick = function () { Pop.close(); };
+    };
+  }
+
+  /* ---------- render ---------- */
+  function compute() {
+    var rows = S.rows.filter(function (r) { return passCol(r) && passSearch(r); });
+    var k = st.sort.key, dir = st.sort.dir;
+    if (k) {
+      var col = columns().find(function (c) { return c.key === k; });
+      rows.sort(function (a, b) {
+        var x = cellVal(a, k), y = cellVal(b, k);
+        if (k === 'mes') { x = MONTHS.indexOf(x); y = MONTHS.indexOf(y); }
+        var ex = x == null || x === '', ey = y == null || y === '';
+        if (ex || ey) return ex === ey ? 0 : ex ? 1 : -1; // vazios sempre no fim
+        if (col && col.type === 'num' || k === 'mes') return (x - y) * dir;
+        return String(x).localeCompare(String(y), 'pt-BR', { numeric: true }) * dir;
+      });
+    } else {
+      rows.sort(function (a, b) { return MONTHS.indexOf(a.m) - MONTHS.indexOf(b.m) || a.r - b.r; });
+    }
+    st.view = rows;
+  }
+
+  function fmtCell(col, v) {
+    if (col.type === 'num') return v ? money(v) : '<span class="muted">—</span>';
+    if (col.type === 'date') return esc(fmtDate(v));
+    return esc(v);
+  }
+
+  function render(keepScroll) {
+    if (!S.cols.length) { $('#tableWrap').innerHTML = '<div class="empty">Carregando…</div>'; return; }
+    renderColPicker();
+    compute();
+    var cols = columns().filter(function (c) { return !hiddenSet().has(c.key); });
+    var pages = Math.max(1, Math.ceil(st.view.length / PAGE));
+    if (st.page >= pages) st.page = pages - 1;
+    var slice = st.view.slice(st.page * PAGE, st.page * PAGE + PAGE);
+
+    var h = '<table class="data"><thead><tr>';
+    h += '<th class="sticky"><div class="th-in"><span>Marcações</span><button class="funnel' + (hasFilter('_marks') ? ' on' : '') + '" data-funnel="_marks" title="Filtrar por marcação">' + FUNNEL + '</button></div></th>';
+    cols.forEach(function (c) {
+      var arrow = st.sort.key === c.key ? '<span class="th-sort">' + (st.sort.dir === 1 ? '▲' : '▼') + '</span>' : '';
+      h += '<th><div class="th-in"><span class="th-name" data-sort="' + c.key + '" title="Ordenar">' + esc(c.label) + '</span>' + arrow +
+        '<button class="funnel' + (hasFilter(c.key) ? ' on' : '') + '" data-funnel="' + c.key + '" title="Filtrar">' + FUNNEL + '</button></div></th>';
+    });
+    h += '</tr></thead><tbody>';
+    if (!slice.length) h += '<tr><td colspan="' + (cols.length + 1) + '"><div class="empty">Nenhuma proposta com os filtros atuais</div></td></tr>';
+    slice.forEach(function (row) {
+      h += '<tr data-row="' + row.id + '" title="Duplo clique para ' + (S.user.canEdit ? 'editar' : 'ver') + ' a venda"><td class="sticky">' + marksCell(row) + '</td>';
+      cols.forEach(function (c) {
+        var v = cellVal(row, c.key);
+        var title = c.type === 'text' && v && String(v).length > 30 ? ' title="' + esc(v) + '"' : '';
+        h += '<td' + (c.type === 'num' ? ' class="n"' : '') + title + '>' + fmtCell(c, v) + '</td>';
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table>';
+    var wrap = $('#tableWrap');
+    var sx = wrap.scrollLeft, sy = wrap.scrollTop;
+    wrap.innerHTML = h;
+    if (keepScroll !== false) { wrap.scrollLeft = sx; wrap.scrollTop = sy; }
+
+    var total = st.view.length;
+    $('#tblCount').textContent = fmtInt.format(total) + ' de ' + fmtInt.format(S.rows.length) + ' propostas';
+    $('#pager').innerHTML = pages > 1
+      ? '<button class="btn sm" data-pg="-1" ' + (st.page === 0 ? 'disabled' : '') + '>Anterior</button><span>Página ' + (st.page + 1) + ' de ' + pages +
+        '</span><button class="btn sm" data-pg="1" ' + (st.page >= pages - 1 ? 'disabled' : '') + '>Próxima</button>'
+      : '';
+    $all('[data-pg]').forEach(function (b) { b.onclick = function () { st.page += +b.getAttribute('data-pg'); render(false); wrap.scrollTop = 0; }; });
+
+    $all('[data-sort]', wrap).forEach(function (el) {
+      el.onclick = function () {
+        var k = el.getAttribute('data-sort');
+        if (st.sort.key === k) st.sort.dir = -st.sort.dir; else st.sort = { key: k, dir: 1 };
+        render();
+      };
+    });
+    $all('[data-funnel]', wrap).forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var k = b.getAttribute('data-funnel');
+        openColFilter(b, k === '_marks' ? { key: '_marks' } : columns().find(function (c) { return c.key === k; }));
+      };
+    });
+    var byId = {};
+    slice.forEach(function (r) { byId[r.id] = r; });
+    // duplo clique na linha abre a venda (fora da coluna Marcações)
+    wrap.querySelector('tbody').ondblclick = function (e) {
+      if (e.target.closest('.marks')) return;
+      var tr = e.target.closest('tr[data-row]');
+      if (tr) { window.getSelection && window.getSelection().removeAllRanges(); SaleEditor.open(byId[tr.getAttribute('data-row')]); }
+    };
+    $all('[data-mark]', wrap).forEach(function (b) {
+      b.onclick = function () { openMarkMenu(b, byId[b.getAttribute('data-mark')]); };
+    });
+    var anyCol = Object.keys(st.filters).some(hasFilter);
+    $('#btnClearCol').disabled = !anyCol && !st.search;
+  }
+
+  /* ---------- exportar ---------- */
+  function exportExcel() {
+    var cols = columns().filter(function (c) { return !hiddenSet().has(c.key); });
+    var head = ['MARCAÇÃO PROPOSTA', 'MARCAÇÃO OPORTUNIDADE'].concat(cols.map(function (c) { return c.label; }));
+    var label = function (type, mark) { if (!mark) return ''; var l = legendFor(type, mark); return l ? l.label : 'Cor ' + mark.c; };
+    var data = st.view.map(function (r) {
+      return [label('proposta', r.mp), label('oportunidade', r.mo)].concat(cols.map(function (c) {
+        var v = cellVal(r, c.key);
+        if (c.type === 'date' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10));
+        return v;
+      }));
+    });
+    var stamp = new Date().toISOString().slice(0, 10);
+    if (window.XLSX) {
+      var ws = XLSX.utils.aoa_to_sheet([head].concat(data), { cellDates: true, dateNF: 'dd/mm/yyyy' });
+      ws['!cols'] = head.map(function (h) { return { wch: Math.max(12, Math.min(40, h.length + 4)) }; });
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Propostas');
+      XLSX.writeFile(wb, 'propostas-' + stamp + '.xlsx');
+    } else {
+      // sem a biblioteca (rede bloqueada): CSV que o Excel abre
+      var csv = [head].concat(data.map(function (row) {
+        return row.map(function (v) { return v instanceof Date ? v.toLocaleDateString('pt-BR') : typeof v === 'number' ? String(v).replace('.', ',') : v; });
+      })).map(function (row) { return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'propostas-' + stamp + '.csv';
+      a.click();
+      toast('Biblioteca de Excel indisponível: exportado em CSV (abre no Excel).');
+    }
+  }
+
+  var searchTimer;
+  $('#tblSearch').addEventListener('input', function (e) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () { st.search = fold(e.target.value); st.page = 0; render(); }, 200);
+  });
+  $('#btnClearCol').addEventListener('click', function () {
+    st.filters = {}; st.search = ''; $('#tblSearch').value = ''; st.page = 0; render();
+  });
+  $('#btnExport').addEventListener('click', exportExcel);
+
+  var pageInput = $('#pageSize');
+  pageInput.value = PAGE;
+  var applyPage = function () {
+    var n = clampPage(pageInput.value);
+    pageInput.value = n;
+    if (n === PAGE) return;
+    PAGE = n; Store.pref('pageSize', n); st.page = 0; render(false);
+  };
+  var pageTimer;
+  pageInput.addEventListener('input', function () { clearTimeout(pageTimer); if (pageInput.value !== '') pageTimer = setTimeout(applyPage, 400); });
+  pageInput.addEventListener('change', applyPage);
+  pageInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(pageTimer); applyPage(); } });
+
+  return { render: render };
+})();
+</script>

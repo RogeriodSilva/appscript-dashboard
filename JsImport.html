@@ -1,0 +1,386 @@
+<script>
+/* ============================================================ importar vendas por planilha
+ * 1) "Baixar modelo": gera um .xlsx com as abas Dados, Listas, Hierarquia e Instruções.
+ *    Na aba Dados, as colunas com lista têm o mesmo menu suspenso das abas de mês
+ *    (opções lidas da aba LISTA e da HIERARQUIA), o GSN é uma fórmula que busca o ESN
+ *    na aba Hierarquia, e números e datas também são validados.
+ * 2) A pessoa escolhe o mês e envia o arquivo preenchido: cada linha é conferida no navegador,
+ *    a prévia mostra pronta / aviso / erro e só as linhas sem erro são gravadas no fim da aba do mês.
+ */
+var Importer = (function () {
+  var EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+  var TEMPLATE_ROWS = 1000;   // linhas com validação no modelo
+  var CHUNK = 500;            // vendas por chamada ao servidor
+  var CLOSE_ICON = '<svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  /** Colunas do modelo: as da aba de mês que o dashboard grava (sem as calculadas). O mês é escolhido ao importar. */
+  function templateCols() {
+    return S.cols.filter(function (c) { return !SaleEditor.COMPUTED[c.key]; });
+  }
+  /** Opções de cada coluna com lista (as mesmas do formulário de venda). */
+  function listOf(key) {
+    return SaleEditor.LIST_KEYS.indexOf(key) >= 0 ? (S.lists[key] || []) : null;
+  }
+  function headerKey(s) { return fold(s).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+  function loadScript(url) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = url; s.onload = resolve;
+      s.onerror = function () { reject(new Error('não foi possível carregar ' + url)); };
+      document.head.appendChild(s);
+    });
+  }
+  function colLetter(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+
+  /* ---------------------------------------------------------- modelo .xlsx */
+  var INLINE_MAX = 255; // limite do Excel para lista digitada direto na regra
+
+  /** Nome definido da lista de uma coluna (ex.: LISTA_STATUS), usado quando a lista é grande. */
+  function listName(key) { return 'LISTA_' + key.toUpperCase(); }
+
+  function buildTemplate() {
+    var ready = window.ExcelJS ? Promise.resolve() : loadScript(EXCELJS_URL);
+    return ready.then(function () {
+      var wb = new ExcelJS.Workbook();
+      wb.creator = 'Dashboard de Vendas';
+      var cols = templateCols();
+      var dados = wb.addWorksheet('Dados', { views: [{ state: 'frozen', ySplit: 1 }] });
+      var listas = wb.addWorksheet('Listas');
+      var hier = wb.addWorksheet('Hierarquia', { views: [{ state: 'frozen', ySplit: 1 }] });
+      var info = wb.addWorksheet('Instruções');
+      var headStyle = function (cell) {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F46E5' } };
+        cell.alignment = { vertical: 'middle' };
+      };
+
+      // aba Hierarquia: ESN | GSN | GESN | e-mail (o ESN na 1ª coluna para o PROCV do GSN)
+      hier.columns = [{ header: 'ESN', width: 38 }, { header: 'GSN', width: 34 }, { header: 'GESN', width: 22 }, { header: 'E-mail do ESN', width: 32 }];
+      hier.getRow(1).eachCell(headStyle);
+      var gsnOf = {}; (S.hier.gsn || []).forEach(function (g) { gsnOf[g.name] = g.parent; });
+      (S.hier.esn || []).forEach(function (e) { hier.addRow([e.name, e.parent, gsnOf[e.parent] || '', e.email]); });
+      var hierLast = Math.max(2, (S.hier.esn || []).length + 1);
+
+      // aba Listas: uma coluna por lista (as mesmas da aba LISTA e da HIERARQUIA)
+      var rule = {};
+      cols.filter(function (c) { return listOf(c.key); }).forEach(function (c, i) {
+        var opts = listOf(c.key), L = colLetter(i + 1);
+        listas.getCell(L + '1').value = c.label; headStyle(listas.getCell(L + '1'));
+        opts.forEach(function (o, r) { listas.getCell(L + (r + 2)).value = o; });
+        listas.getColumn(i + 1).width = Math.max(14, Math.min(40, Math.max.apply(null, [c.label.length].concat(opts.map(function (o) { return String(o).length; }))) + 2));
+        if (!opts.length) return;
+        // lista curta: digitada na própria regra (funciona em qualquer programa, inclusive ao abrir no Google Planilhas);
+        // lista longa: nome definido apontando para a aba Listas
+        var inline = '"' + opts.map(function (o) { return String(o).replace(/"/g, '""'); }).join(',') + '"';
+        if (inline.length - 2 <= INLINE_MAX && !opts.some(function (o) { return String(o).indexOf(',') >= 0; })) {
+          rule[c.key] = inline;
+        } else {
+          wb.definedNames.add('Listas!$' + L + '$2:$' + L + '$' + (opts.length + 1), listName(c.key));
+          rule[c.key] = listName(c.key);
+        }
+      });
+
+      // aba Dados: cabeçalho, formatos, menus suspensos e GSN automático
+      var esnCol = cols.findIndex(function (c) { return c.key === 'esn'; }) + 1;
+      cols.forEach(function (c, i) {
+        var L = colLetter(i + 1), cell = dados.getCell(L + '1');
+        cell.value = c.label; headStyle(cell);
+        var col = dados.getColumn(i + 1);
+        col.width = c.type === 'num' ? 14 : c.type === 'date' ? 13 : Math.max(14, Math.min(34, c.label.length + 4));
+        var range = L + '2:' + L + (TEMPLATE_ROWS + 1);
+        if (c.key === 'gsn' && esnCol > 0) {
+          // GSN vem do ESN pela aba Hierarquia
+          var E = colLetter(esnCol);
+          for (var r = 2; r <= TEMPLATE_ROWS + 1; r++) {
+            var g = dados.getCell(L + r);
+            g.value = { formula: 'IF(' + E + r + '="","",IFERROR(VLOOKUP(' + E + r + ',Hierarquia!$A$2:$B$' + hierLast + ',2,FALSE),""))' };
+            g.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF0F4' } };
+          }
+          cell.note = 'Automático: preenchido pelo ESN conforme a aba Hierarquia.';
+        } else if (rule[c.key]) {
+          dados.dataValidations.add(range, { type: 'list', allowBlank: true, formulae: [rule[c.key]], showErrorMessage: true, errorStyle: 'stop', errorTitle: c.label, error: 'Escolha um valor da lista (aba Listas).' });
+        } else if (c.type === 'num') {
+          col.numFmt = '#,##0.00';
+          dados.dataValidations.add(range, { type: 'decimal', operator: 'greaterThanOrEqual', allowBlank: true, formulae: [0], showErrorMessage: true, errorTitle: c.label, error: 'Informe um valor numérico (ex.: 1500,00).' });
+        } else if (c.type === 'date') {
+          col.numFmt = 'dd/mm/yyyy';
+          dados.dataValidations.add(range, { type: 'date', operator: 'greaterThan', allowBlank: true, formulae: [new Date(Date.UTC(2000, 0, 1))], showErrorMessage: true, errorTitle: c.label, error: 'Informe uma data (dd/mm/aaaa).' });
+        }
+      });
+      ['proposta', 'oportunidade', 'razao'].forEach(function (k) {
+        var i = cols.findIndex(function (c) { return c.key === k; });
+        if (i >= 0) dados.getCell(colLetter(i + 1) + '1').note = 'Preencha pelo menos PROPOSTA, OPORTUNIDADE ou RAZÃO SOCIAL.';
+      });
+      dados.autoFilter = { from: 'A1', to: colLetter(cols.length) + '1' };
+
+      // aba Instruções
+      info.getColumn(1).width = 110;
+      [
+        'Como usar este modelo',
+        '',
+        '1. Preencha uma venda por linha na aba Dados. Não mude os nomes das colunas.',
+        '2. Preencha pelo menos PROPOSTA, OPORTUNIDADE ou RAZÃO SOCIAL.',
+        '3. As colunas com menu suspenso aceitam só os valores da aba Listas (as mesmas listas da planilha de vendas).',
+        '4. GSN é automático: ao escolher o ESN, ele é preenchido conforme a aba Hierarquia.',
+        '5. Valores em reais (ex.: 1500,00) e datas no formato dd/mm/aaaa.',
+        '6. RECORRENTE e SAASTIZADO não fazem parte do modelo: a planilha de vendas calcula.',
+        '7. No dashboard, clique em Importar planilha, escolha o mês e envie este arquivo. Você vê uma prévia antes de gravar.',
+        '',
+        'Modelo gerado em ' + fmtDate(S.today) + '. Se as listas mudarem na planilha, baixe o modelo de novo.'
+      ].forEach(function (t, i) { var c = info.getCell('A' + (i + 1)); c.value = t; if (i === 0) c.font = { bold: true, size: 14 }; });
+
+      wb.views = [{ activeTab: 0 }];
+      return wb.xlsx.writeBuffer();
+    });
+  }
+
+  function downloadTemplate(btn) {
+    var label = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Gerando modelo…'; }
+    return buildTemplate().then(function (buf) {
+      var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'modelo-importacao-vendas.xlsx';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    }).catch(function (e) {
+      toast('Não foi possível gerar o modelo: ' + e.message, 'err');
+    }).then(function () { if (btn) { btn.disabled = false; btn.innerHTML = label; } });
+  }
+
+  /* ---------------------------------------------------------- leitura do arquivo */
+  function isoOf(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function parseDate(v) {
+    if (v instanceof Date && !isNaN(v)) {
+      // datas do Excel chegam perto da meia-noite (às vezes deslocadas pelo fuso): soma 12h e pega o dia
+      return isoOf(new Date(v.getTime() + 12 * 3600e3));
+    }
+    if (typeof v === 'number' && v > 20000 && v < 80000) { // número de série do Excel
+      var d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5);
+      return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+    }
+    var s = String(v).trim(), m;
+    if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))) {
+      var y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+      var dt = new Date(y, +m[2] - 1, +m[1]);
+      if (dt.getMonth() === +m[2] - 1) return isoOf(dt);
+    }
+    if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return m[1] + '-' + m[2] + '-' + m[3];
+    return undefined;
+  }
+  /** Lê o arquivo e devolve { sheet, rows: [{ line, values, errors, warnings }], unknown }. */
+  function readFile(file) {
+    return file.arrayBuffer().then(function (buf) {
+      if (!window.XLSX) throw new Error('o leitor de planilhas ainda está carregando, tente de novo em alguns segundos.');
+      var wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      var name = wb.SheetNames.find(function (n) { return headerKey(n) === 'DADOS'; }) || wb.SheetNames[0];
+      var grid = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: false });
+      var byHead = {};
+      templateCols().forEach(function (c) { byHead[headerKey(c.label)] = c; });
+      byHead[headerKey('COM')] = byHead[headerKey('ANOTAÇÕES')];
+      // linha de cabeçalho: a primeira (até a 10ª) com pelo menos 3 colunas conhecidas
+      var hi = -1, map = [];
+      for (var r = 0; r < Math.min(10, grid.length) && hi < 0; r++) {
+        var m = grid[r].map(function (h) { return byHead[headerKey(h)] || null; });
+        if (m.filter(Boolean).length >= 3) { hi = r; map = m; }
+      }
+      if (hi < 0) throw new Error('não encontrei o cabeçalho. Use o modelo (botão Baixar modelo).');
+      var rows = [];
+      for (r = hi + 1; r < grid.length; r++) {
+        var line = grid[r];
+        // ignora linhas vazias (inclusive as que só têm o GSN automático vazio)
+        if (!line.some(function (x, i) { return String(x).trim() !== '' && !(map[i] && map[i].key === 'gsn'); })) continue;
+        rows.push(checkRow(line, map, r + 1));
+      }
+      markDuplicates(rows);
+      return { sheet: name, rows: rows, unknown: grid[hi].filter(function (h, i) { return String(h).trim() && !map[i]; }) };
+    });
+  }
+
+  function checkRow(line, map, lineNo) {
+    var out = { line: lineNo, values: {}, errors: [], warnings: [] };
+    map.forEach(function (c, i) {
+      if (!c) return;
+      var raw = line[i];
+      if (raw == null || String(raw).trim() === '') return;
+      var v;
+      if (c.type === 'num') {
+        v = typeof raw === 'number' ? raw : parseMoneyInput(raw);
+        if (isNaN(v)) { out.errors.push(c.label + ' não é número'); return; }
+        v = Math.round(v * 100) / 100;
+        if (!v) return;
+      } else if (c.type === 'date') {
+        v = parseDate(raw);
+        if (!v) { out.errors.push(c.label + ' não é data'); return; }
+      } else {
+        v = (raw instanceof Date ? isoOf(raw) : String(raw)).trim();
+        var opts = listOf(c.key);
+        if (opts && opts.length) {
+          var hit = opts.find(function (o) { return fold(o) === fold(v); });
+          if (!hit) { out.errors.push(c.label + ' "' + v + '" fora da lista'); return; }
+          v = hit;
+        }
+      }
+      out.values[c.key] = v;
+    });
+    var vals = out.values;
+    if (!vals.proposta && !vals.oportunidade && !vals.razao) out.errors.push('sem PROPOSTA, OPORTUNIDADE ou RAZÃO SOCIAL');
+    // GSN pela hierarquia (no modelo é fórmula; se o arquivo vier sem o valor calculado, preenche aqui)
+    var esn = vals.esn && (S.hier.esn || []).find(function (p) { return p.name === vals.esn; });
+    if (esn && esn.parent) {
+      if (!vals.gsn) vals.gsn = esn.parent;
+      else if (vals.gsn !== esn.parent) out.warnings.push('ESN responde a ' + esn.parent + ', não a ' + vals.gsn);
+    }
+    return out;
+  }
+
+  /** Avisa propostas/oportunidades repetidas no arquivo ou já lançadas no dashboard. */
+  function markDuplicates(rows) {
+    ['proposta', 'oportunidade'].forEach(function (k) {
+      var label = k === 'proposta' ? 'PROPOSTA' : 'OPORTUNIDADE';
+      var seen = {}, existing = {};
+      S.all.forEach(function (r) { var v = String(val(r, k) || '').trim().toUpperCase(); if (v && !existing[v]) existing[v] = r.m + ' linha ' + r.r; });
+      rows.forEach(function (row) {
+        var v = String(row.values[k] || '').trim().toUpperCase();
+        if (!v) return;
+        if (existing[v]) row.warnings.push(label + ' já existe (' + existing[v] + ')');
+        if (seen[v]) row.warnings.push(label + ' repetida na linha ' + seen[v]);
+        else seen[v] = row.line;
+      });
+    });
+  }
+
+  /* ---------------------------------------------------------- telas */
+  var chosenMonth = null;   // mês escolhido no modal (mantido entre "Escolher outro arquivo")
+
+  function monthSelect(id) {
+    return '<select id="' + id + '" class="imp-month">' + MONTHS.map(function (m) { return '<option' + (m === chosenMonth ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>';
+  }
+
+  function open() {
+    if (!S.user.canEdit) return;
+    chosenMonth = chosenMonth || SaleEditor.defaultMonth();
+    var html = '<div class="mh"><div class="card-t"><h3>Importar vendas por planilha</h3><span class="hint">Várias vendas de uma vez, gravadas no fim da aba do mês</span></div>' +
+      '<button class="icon-btn" data-mclose aria-label="Fechar">' + CLOSE_ICON + '</button></div>' +
+      '<div class="mbody" id="impBody">' +
+      '<ol class="imp-steps">' +
+      '<li><b>Baixe o modelo.</b> Ele tem as abas Dados, Listas, Hierarquia e Instruções, com os mesmos menus suspensos da planilha. O GSN é preenchido sozinho quando você escolhe o ESN.' +
+      '<div><button class="btn" id="impTemplate"><svg viewBox="0 0 24 24" class="ic"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg>Baixar modelo</button></div></li>' +
+      '<li><b>Preencha a aba Dados</b>, uma venda por linha.</li>' +
+      '<li><b>Escolha o mês e envie o arquivo.</b> Você confere a prévia antes de gravar.' +
+      '<div class="imp-month-row"><label for="impMonth">Gravar na aba</label>' + monthSelect('impMonth') + '</div>' +
+      '<label class="drop" id="impDrop" tabindex="0"><input type="file" id="impFile" accept=".xlsx,.xls,.csv" hidden>' +
+      '<svg viewBox="0 0 24 24" class="ic"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v3h16v-3"/></svg>' +
+      '<span>Arraste o arquivo aqui ou <u>clique para escolher</u></span><small>.xlsx, .xls ou .csv</small></label></li>' +
+      '</ol><p class="err-text" id="impErr" hidden></p></div>' +
+      '<div class="mfoot"><span class="muted">Linhas com erro não são gravadas.</span><span class="grow"></span><button class="btn" data-mclose>Fechar</button></div>';
+    Modal.open(html, function (root) {
+      $all('[data-mclose]', root).forEach(function (b) { b.onclick = Modal.close; });
+      var input = root.querySelector('#impFile'), drop = root.querySelector('#impDrop');
+      root.querySelector('#impMonth').onchange = function () { chosenMonth = this.value; };
+      root.querySelector('#impTemplate').onclick = function () { downloadTemplate(this); };
+      drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+      input.onchange = function () { if (input.files[0]) handleFile(input.files[0], root); };
+      ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+      ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+      drop.addEventListener('drop', function (e) { var f = e.dataTransfer.files[0]; if (f) handleFile(f, root); });
+    }, { wide: true, noFocus: true });
+  }
+
+  function handleFile(file, root) {
+    var err = root.querySelector('#impErr');
+    err.hidden = true;
+    readFile(file).then(function (res) {
+      if (!res.rows.length) throw new Error('a aba ' + res.sheet + ' não tem vendas preenchidas.');
+      preview(res, file.name);
+    }).catch(function (e) {
+      err.textContent = 'Não foi possível ler o arquivo: ' + e.message;
+      err.hidden = false;
+    });
+  }
+
+  function statusCell(r) {
+    if (r.errors.length) return '<span class="imp-st err">Erro</span> ' + esc(r.errors.join('; '));
+    if (r.warnings.length) return '<span class="imp-st warn">Aviso</span> ' + esc(r.warnings.join('; '));
+    return '<span class="imp-st ok">Pronta</span>';
+  }
+
+  function preview(res, fileName) {
+    var rows = res.rows;
+    var good = rows.filter(function (r) { return !r.errors.length; });
+    var nErr = rows.length - good.length;
+    var nWarn = good.filter(function (r) { return r.warnings.length; }).length;
+    var rec = function (v) { return (v.sms || 0) + (v.saas || 0) + (v.cloud || 0) + (v.servRec || 0); };
+    var onlyIssues = false;
+    var table = function () {
+      var list = onlyIssues ? rows.filter(function (r) { return r.errors.length || r.warnings.length; }) : rows;
+      return '<table class="data imp-table"><thead><tr><th>Linha</th><th>Proposta</th><th>Razão social</th><th>ESN</th><th>GSN</th><th>Status</th><th class="num">Recorrente</th><th>Situação</th></tr></thead><tbody>' +
+        list.map(function (r) {
+          var v = r.values;
+          return '<tr class="' + (r.errors.length ? 'is-err' : r.warnings.length ? 'is-warn' : '') + '"><td>' + r.line + '</td><td>' + esc(v.proposta || '') + '</td><td>' + esc(v.razao || '') + '</td><td>' + esc(v.esn || '') + '</td><td>' + esc(v.gsn || '') + '</td><td>' + esc(v.status || '') + '</td><td class="num">' + money(rec(v)) + '</td><td class="imp-msg">' + statusCell(r) + '</td></tr>';
+        }).join('') + (list.length ? '' : '<tr><td colspan="8" class="muted">Nenhum problema encontrado.</td></tr>') + '</tbody></table>';
+    };
+    var html = '<div class="mh"><div class="card-t"><h3>Conferir importação</h3><span class="hint">' + esc(fileName) + ' · aba ' + esc(res.sheet) + '</span></div>' +
+      '<button class="icon-btn" data-mclose aria-label="Fechar">' + CLOSE_ICON + '</button></div>' +
+      '<div class="mtools imp-summary">' +
+      '<span class="imp-chip ok"><b>' + (good.length - nWarn) + '</b> prontas</span>' +
+      '<span class="imp-chip warn"><b>' + nWarn + '</b> com aviso</span>' +
+      '<span class="imp-chip err"><b>' + nErr + '</b> com erro</span>' +
+      ((nErr || nWarn) ? '<label class="imp-only"><input type="checkbox" id="impOnly"> Mostrar só problemas</label>' : '') +
+      '<span class="grow"></span>' +
+      '<label class="imp-month-row" for="impMonth2">Gravar na aba ' + monthSelect('impMonth2') + '</label></div>' +
+      (res.unknown.length ? '<p class="imp-note">Colunas ignoradas (não existem nas abas de mês): ' + esc(res.unknown.join(', ')) + '</p>' : '') +
+      '<div class="mbody"><div class="table-wrap imp-wrap" id="impTable">' + table() + '</div></div>' +
+      '<div class="mfoot"><span class="muted" id="impMsg">' + (nErr ? nErr + (nErr > 1 ? ' linhas com erro serão ignoradas. Corrija no arquivo e envie de novo para incluí-las.' : ' linha com erro será ignorada. Corrija no arquivo e envie de novo para incluí-la.') : 'Avisos não impedem a gravação.') + '</span><span class="grow"></span>' +
+      '<button class="btn" id="impBack">Escolher outro arquivo</button>' +
+      '<button class="btn primary" id="impGo"' + (good.length ? '' : ' disabled') + '></button></div>';
+
+    Modal.open(html, function (root) {
+      $all('[data-mclose]', root).forEach(function (b) { b.onclick = Modal.close; });
+      root.querySelector('#impBack').onclick = open;
+      var go = root.querySelector('#impGo');
+      var label = function () { go.textContent = 'Importar ' + good.length + (good.length === 1 ? ' venda' : ' vendas') + ' em ' + chosenMonth; };
+      label();
+      root.querySelector('#impMonth2').onchange = function () { chosenMonth = this.value; label(); };
+      var only = root.querySelector('#impOnly');
+      if (only) only.onchange = function () { onlyIssues = only.checked; root.querySelector('#impTable').innerHTML = table(); };
+      go.onclick = function () {
+        var month = chosenMonth;
+        go.disabled = true; root.querySelector('#impBack').disabled = true; root.querySelector('#impMonth2').disabled = true;
+        var payload = good.map(function (r) { return { month: month, values: r.values }; });
+        send(payload, function (done) { go.textContent = 'Gravando… ' + done + ' de ' + payload.length; }).then(function (added) {
+          Modal.close();
+          renderData();
+          toast(added + (added === 1 ? ' venda importada' : ' vendas importadas') + ' na aba ' + month + '.', 'ok');
+        }).catch(function (e) {
+          var msg = root.querySelector('#impMsg');
+          msg.textContent = 'Não foi possível gravar: ' + e.message + (e.partial ? ' ' + e.partial + ' vendas já foram gravadas; confira antes de enviar de novo.' : '');
+          msg.classList.add('err');
+          if (!e.partial) { go.disabled = false; root.querySelector('#impBack').disabled = false; root.querySelector('#impMonth2').disabled = false; label(); }
+        });
+      };
+    }, { wide: true, noFocus: true });
+  }
+
+  /** Grava em lotes; cada lote devolve os meses alterados, que entram no estado na hora. */
+  function send(items, progress) {
+    var done = 0;
+    S.busy++;
+    var next = function () {
+      if (done >= items.length) return Promise.resolve(done);
+      var part = items.slice(done, done + CHUNK);
+      return api('addRows', { rows: part }).then(function (res) {
+        (res.months || []).forEach(applyMonthResult);
+        done += res.added;
+        progress(done);
+        return next();
+      }, function (e) { e.partial = done; throw e; });
+    };
+    return next().then(function (n) { S.busy--; return n; }, function (e) { S.busy--; renderData(); throw e; });
+  }
+
+  return { open: open, downloadTemplate: downloadTemplate, readFile: readFile, buildTemplate: buildTemplate };
+})();
+</script>

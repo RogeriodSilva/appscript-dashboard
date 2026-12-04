@@ -1,0 +1,334 @@
+<script>
+/* ============================================================ utilidades */
+var MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+var QUARTERS = { T1: ['JAN', 'FEV', 'MAR'], T2: ['ABR', 'MAI', 'JUN'], T3: ['JUL', 'AGO', 'SET'], T4: ['OUT', 'NOV', 'DEZ'] };
+
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+/** google.script.run como Promise. */
+function api(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(function (e) {
+      reject(e instanceof Error ? e : new Error(e && e.message ? e.message : String(e)));
+    });
+    runner[fn].apply(runner, args);
+  });
+}
+
+/* ---------- formatação ---------- */
+var fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 2 });
+var fmtBRL0 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+var fmtNum = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+var fmtInt = new Intl.NumberFormat('pt-BR');
+function money(v) { return fmtBRL.format(v || 0); }
+function moneyShort(v) {
+  var a = Math.abs(v || 0);
+  if (a >= 1e6) return 'R$ ' + fmtNum.format(Math.round(v / 1e5) / 10) + ' mi';
+  if (a >= 1e3) return 'R$ ' + fmtNum.format(Math.round(v / 1e2) / 10) + ' mil';
+  return fmtBRL0.format(v || 0);
+}
+function pct(v) { return v == null || !isFinite(v) ? '—' : fmtNum.format(Math.round(v * 1000) / 10) + '%'; }
+function fmtDate(iso) {
+  if (!iso || typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso == null ? '' : String(iso);
+  return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+}
+function daysBetween(isoA, isoB) {
+  var a = Date.UTC(+isoA.slice(0, 4), +isoA.slice(5, 7) - 1, +isoA.slice(8, 10));
+  var b = Date.UTC(+isoB.slice(0, 4), +isoB.slice(5, 7) - 1, +isoB.slice(8, 10));
+  return Math.round((b - a) / 864e5);
+}
+/** Texto comparável: minúsculo, sem acentos e espaços extras. */
+function fold(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function parseMoneyInput(s) {
+  s = String(s || '').replace(/[R$\s]/g, '');
+  if (!s) return NaN;
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return parseFloat(s);
+}
+
+/* ============================================================ filtro estilo SQL
+ * Números e datas: =, !=, >, >=, <, <= (datas em dd/mm/aaaa). Condições separadas por espaço
+ * valem juntas (>=1000 <5000). Texto: "trecho" contém, =texto exato, !texto ou !=texto excluem,
+ * * é coringa. "vazio" / "!vazio". Grupos separados por ";": basta um grupo positivo combinar,
+ * e todos os grupos de exclusão precisam ser respeitados.
+ * Retorna { test(value) } ou lança erro com mensagem legível.
+ */
+function parseRule(text, type) {
+  var groups = String(text || '').split(';').map(function (g) { return g.trim(); }).filter(Boolean);
+  var pos = [], neg = [];
+  groups.forEach(function (g) {
+    var parsed = type === 'text' ? textGroup(g) : rangeGroup(g, type);
+    (parsed.neg ? neg : pos).push(parsed.test);
+  });
+  return {
+    empty: groups.length === 0,
+    test: function (v) {
+      if (pos.length && !pos.some(function (t) { return t(v); })) return false;
+      return neg.every(function (t) { return t(v); });
+    }
+  };
+}
+function emptyCheck(token) {
+  var t = fold(token);
+  if (t === 'vazio') return { neg: false, test: function (v) { return v == null || String(v).trim() === ''; } };
+  if (t === '!vazio' || t === '!=vazio') return { neg: true, test: function (v) { return !(v == null || String(v).trim() === ''); } };
+  return null;
+}
+function wildcardRe(s) {
+  return new RegExp('^' + s.split('*').map(function (p) { return p.replace(/[.+?^${}()|[\]\\]/g, '\\$&'); }).join('.*') + '$');
+}
+function textGroup(g) {
+  var e = emptyCheck(g); if (e) return e;
+  if (/^(>=|<=|>|<)/.test(g)) throw new Error('Em colunas de texto não se usa > nem <.');
+  var m = g.match(/^(!=|!|=)?\s*(.*)$/);
+  var op = m[1] || '', val = fold(m[2]);
+  if (!val) throw new Error('Condição vazia.');
+  var hasWild = val.indexOf('*') >= 0;
+  var exact = function (v) { return hasWild ? wildcardRe(val).test(fold(v)) : fold(v) === val; };
+  var contains = function (v) { return hasWild ? wildcardRe('*' + val + '*').test(fold(v)) : fold(v).indexOf(val) >= 0; };
+  if (op === '=') return { neg: false, test: exact };
+  if (op === '!=') return { neg: true, test: function (v) { return !exact(v); } };
+  if (op === '!') return { neg: true, test: function (v) { return !contains(v); } };
+  return { neg: false, test: contains };
+}
+function parseRuleValue(s, type) {
+  if (type === 'date') {
+    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) throw new Error('Data "' + s + '" fora do formato dd/mm/aaaa.');
+    return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  }
+  var n = parseMoneyInput(s);
+  if (isNaN(n)) throw new Error('"' + s + '" não é um número.');
+  return n;
+}
+function rangeGroup(g, type) {
+  var e = emptyCheck(g); if (e) return e;
+  var conds = g.split(/\s+/).filter(Boolean).map(function (tok) {
+    var m = tok.match(/^(>=|<=|!=|=|>|<)?(.+)$/);
+    var op = m[1] || '=', val = parseRuleValue(m[2], type);
+    return { op: op, val: val };
+  });
+  var allNeg = conds.every(function (c) { return c.op === '!='; });
+  return {
+    neg: allNeg,
+    test: function (v) {
+      if (v == null || v === '') return allNeg; // vazio só passa em grupos de exclusão
+      if (type === 'num') v = Number(v);
+      return conds.every(function (c) {
+        switch (c.op) {
+          case '=': return v === c.val;
+          case '!=': return v !== c.val;
+          case '>': return v > c.val;
+          case '>=': return v >= c.val;
+          case '<': return v < c.val;
+          case '<=': return v <= c.val;
+        }
+      });
+    }
+  };
+}
+
+/* ============================================================ UI: popover, modal, toast, tooltip */
+var Pop = {
+  el: null, anchor: null, onClose: null,
+  open: function (anchor, html, opts) {
+    opts = opts || {};
+    this.close();
+    var el = this.el = $('#popover');
+    el.innerHTML = html;
+    el.hidden = false;
+    el.style.minWidth = (opts.minWidth || 220) + 'px';
+    this.anchor = anchor;
+    this.onClose = opts.onClose || null;
+    var r = anchor.getBoundingClientRect();
+    var w = el.offsetWidth, h = el.offsetHeight;
+    var left = Math.min(r.left, window.innerWidth - w - 8);
+    var top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    el.style.left = Math.max(8, left) + 'px';
+    el.style.top = top + 'px';
+    var first = el.querySelector('input[type=search], input.rule-input');
+    if (first) setTimeout(function () { first.focus(); }, 0);
+    return el;
+  },
+  close: function () {
+    if (!this.el || this.el.hidden) return;
+    this.el.hidden = true;
+    var cb = this.onClose; this.onClose = null;
+    if (cb) cb();
+  }
+};
+document.addEventListener('mousedown', function (e) {
+  if (Pop.el && !Pop.el.hidden && !Pop.el.contains(e.target) && !(Pop.anchor && Pop.anchor.contains(e.target))) Pop.close();
+});
+/* ---------- camadas (modal e painel): fecham ao clicar fora, prendem o foco, Esc fecha ---------- */
+var FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function makeLayer(bgId, panelSel) {
+  var layer = {
+    bg: $('#' + bgId), returnFocus: null, onClose: null,
+    panel: function () { return layer.bg.querySelector(panelSel); },
+    isOpen: function () { return !layer.bg.hidden; },
+    show: function (focusFirst) {
+      if (!layer.isOpen()) layer.returnFocus = document.activeElement;
+      Pop.close(); Tip.hide();
+      layer.bg.hidden = false;
+      document.body.style.overflow = 'hidden';
+      var p = layer.panel();
+      p.setAttribute('tabindex', '-1');
+      setTimeout(function () {
+        var f = focusFirst ? p.querySelector('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])') : null;
+        (f || p).focus();
+      }, 0);
+    },
+    close: function () {
+      if (!layer.isOpen()) return;
+      layer.bg.hidden = true;
+      if (!Modal.isOpen() && !Drawer.isOpen()) document.body.style.overflow = '';
+      Tip.hide();
+      var cb = layer.onClose; layer.onClose = null;
+      if (cb) cb();
+      var rf = layer.returnFocus; layer.returnFocus = null;
+      if (rf && document.body.contains(rf) && rf.focus) rf.focus();
+    }
+  };
+  // fecha só se o clique começou e terminou fora do painel (arrastar texto de dentro para fora não fecha)
+  var downOnBg = false;
+  layer.bg.addEventListener('mousedown', function (e) { downOnBg = e.target === layer.bg; });
+  layer.bg.addEventListener('click', function (e) { if (downOnBg && e.target === layer.bg) layer.close(); downOnBg = false; });
+  return layer;
+}
+/** Camada que está por cima (modal acima do painel). */
+function topLayer() { return Modal.isOpen() ? Modal : Drawer.isOpen() ? Drawer : null; }
+document.addEventListener('keydown', function (e) {
+  var top = topLayer();
+  if (e.key === 'Escape') {
+    if (Pop.el && !Pop.el.hidden) { Pop.close(); return; }
+    if (top) { e.preventDefault(); top.close(); }
+    return;
+  }
+  if (e.key !== 'Tab' || !top) return;
+  var p = top.panel();
+  var items = $all(FOCUSABLE, p).filter(function (el) { return el.offsetParent !== null; });
+  if (!items.length) { e.preventDefault(); p.focus(); return; }
+  var first = items[0], last = items[items.length - 1];
+  if (!p.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && (document.activeElement === first || document.activeElement === p)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+var ModalLayer = makeLayer('modal', '.modal');
+var Modal = {
+  isOpen: ModalLayer.isOpen,
+  panel: ModalLayer.panel,
+  /** opts: { wide, noFocus, onClose } — sem noFocus o foco vai para o primeiro campo; com noFocus, para o próprio modal. */
+  open: function (html, onMount, opts) {
+    opts = opts || {};
+    var p = ModalLayer.panel();
+    p.className = 'modal' + (opts.wide ? ' wide' : '');
+    p.innerHTML = html;
+    ModalLayer.onClose = opts.onClose || null;
+    ModalLayer.show(!opts.noFocus);
+    if (onMount) onMount(p);
+  },
+  close: function () { ModalLayer.close(); }
+};
+var Drawer = makeLayer('configDrawer', '.drawer');
+$all('[data-close-drawer]').forEach(function (b) { b.addEventListener('click', function () { Drawer.close(); }); });
+
+function toast(msg, kind, action) {
+  var t = document.createElement('div');
+  t.className = 'toast ' + (kind || '');
+  t.innerHTML = '<span>' + esc(msg) + '</span>';
+  if (action) {
+    var b = document.createElement('button');
+    b.className = 'btn sm'; b.textContent = action.label;
+    b.onclick = function () { t.remove(); action.fn(); };
+    t.appendChild(b);
+  }
+  $('#toasts').appendChild(t);
+  setTimeout(function () { t.remove(); }, action ? 12000 : 5000);
+}
+
+var Tip = {
+  show: function (html, x, y) {
+    var el = $('#tooltip');
+    el.innerHTML = html; el.hidden = false;
+    var w = el.offsetWidth, h = el.offsetHeight;
+    var left = x + 14, top = y + 14;
+    if (left + w > window.innerWidth - 8) left = x - w - 14;
+    if (top + h > window.innerHeight - 8) top = y - h - 14;
+    el.style.left = left + 'px'; el.style.top = top + 'px';
+  },
+  hide: function () { $('#tooltip').hidden = true; }
+};
+function tipRow(label, value, color, line) {
+  var sw = color ? '<i class="status-dot" style="background:' + color + (line ? ';border-radius:0;height:2px;width:12px' : '') + '"></i>' : '';
+  return '<div class="r"><span>' + sw + esc(label) + '</span><b>' + esc(value) + '</b></div>';
+}
+
+/* ---------- lista de seleção múltipla (usada no filtro principal e nos funis) ---------- */
+/**
+ * options: [{ value, label, count }] ; selected: Set (vazio = todos)
+ * extra: html acima da lista (ex.: atalhos de trimestre)
+ */
+function checklistHtml(options, selected, opts) {
+  opts = opts || {};
+  var html = '';
+  if (opts.extra) html += opts.extra;
+  if (options.length > 8) html += '<input class="pop-search" type="search" placeholder="Buscar…">';
+  html += '<div class="pop-list">';
+  html += '<label class="pop-item"><input type="checkbox" data-all ' + (selected.size === 0 ? 'checked' : '') + '><b>Todos</b></label>';
+  options.forEach(function (o) {
+    html += '<label class="pop-item" data-search="' + esc(fold(o.label)) + '"><input type="checkbox" value="' + esc(o.value) + '" ' +
+      (selected.has(o.value) ? 'checked' : '') + '><span>' + (o.html || esc(o.label || '(vazio)')) + '</span>' +
+      (o.count != null ? '<span class="count">' + fmtInt.format(o.count) + '</span>' : '') + '</label>';
+  });
+  if (!options.length) html += '<div class="empty">Sem valores</div>';
+  html += '</div>';
+  return html;
+}
+/** Liga os eventos da checklist. onChange(newSet). */
+function bindChecklist(root, selected, onChange) {
+  var all = root.querySelector('[data-all]');
+  var boxes = $all('input[type=checkbox]:not([data-all])', root);
+  var search = root.querySelector('.pop-search');
+  if (search) search.addEventListener('input', function () {
+    var q = fold(search.value);
+    $all('.pop-item[data-search]', root).forEach(function (it) { it.hidden = q && it.getAttribute('data-search').indexOf(q) < 0; });
+  });
+  all.addEventListener('change', function () {
+    selected.clear(); boxes.forEach(function (b) { b.checked = false; }); all.checked = true; onChange(selected);
+  });
+  boxes.forEach(function (b) {
+    b.addEventListener('change', function () {
+      if (b.checked) selected.add(b.value); else selected.delete(b.value);
+      all.checked = selected.size === 0;
+      onChange(selected);
+    });
+  });
+}
+
+/* ---------- cache local (para abrir rápido e só buscar o que mudou) ---------- */
+var Store = {
+  key: 'dashboard-vendas-v2:cache',
+  load: function () { try { return JSON.parse(localStorage.getItem(this.key) || 'null'); } catch (e) { return null; } },
+  save: function (data) { try { localStorage.setItem(this.key, JSON.stringify(data)); } catch (e) { /* cota cheia: segue só em memória */ } },
+  pref: function (k, v) {
+    var key = 'dashboard-vendas-v2:pref:' + k;
+    try {
+      if (arguments.length > 1) { localStorage.setItem(key, JSON.stringify(v)); return v; }
+      return JSON.parse(localStorage.getItem(key) || 'null');
+    } catch (e) { return null; }
+  }
+};
+</script>

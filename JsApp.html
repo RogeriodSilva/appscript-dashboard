@@ -1,0 +1,519 @@
+<script>
+/* ============================================================ estado */
+var S = {
+  cols: [], ci: {},                 // colunas e índice por chave
+  months: {}, versions: {},         // dados por mês + versão (hash) de cada bloco
+  hier: { gesn: [], gsn: [], esn: [] },
+  legend: { found: false, items: [] },
+  lists: {},
+  user: { email: '', canEdit: false },
+  today: new Date().toISOString().slice(0, 10),
+  url: '',
+  all: [],                          // todas as vendas (12 meses)
+  rows: [],                         // vendas após o filtro principal
+  filters: { month: new Set(), gsn: new Set(), esn: new Set(), segmento: new Set(), classif: new Set(), status: new Set() },
+  busy: 0,
+  lastSync: null,
+  expanded: {}
+};
+var MAIN_FILTERS = [
+  { key: 'month', label: 'Mês' },
+  { key: 'gsn', label: 'GSN' },
+  { key: 'esn', label: 'ESN' },
+  { key: 'segmento', label: 'Segmento' },
+  { key: 'classif', label: 'Classificação' },
+  { key: 'status', label: 'Status' }
+];
+
+/** Valor de uma coluna numa venda. */
+function val(row, key) { return row.v[S.ci[key]]; }
+function num(row, key) { var v = row.v[S.ci[key]]; return typeof v === 'number' ? v : 0; }
+/** Realizado da venda = CDU + SMS + SAAS + CLOUD + SERV.RECORRENTE (mesma soma da linha "Realizado" da planilha). */
+function realizado(row) { return num(row, 'cdu') + num(row, 'sms') + num(row, 'saas') + num(row, 'cloud') + num(row, 'servRec'); }
+
+/* ============================================================ carregamento incremental */
+function applyServer(res) {
+  if (res.columns) {
+    S.cols = res.columns;
+    S.ci = {}; S.cols.forEach(function (c, i) { S.ci[c.key] = i; });
+  }
+  Object.keys(res.months || {}).forEach(function (m) { S.months[m] = res.months[m]; });
+  if (res.versions) S.versions = res.versions;
+  if (res.hierarchy) S.hier = res.hierarchy;
+  if (res.legend) S.legend = res.legend;
+  if (res.lists) S.lists = res.lists;
+  if (res.user) S.user = res.user;
+  S.backup = res.backup || null; // só vem para editores
+  if (res.today) S.today = res.today;
+  if (res.spreadsheetUrl) S.url = res.spreadsheetUrl;
+  rebuildAll();
+  persist();
+}
+function persist() {
+  Store.save({ cols: S.cols, months: S.months, versions: S.versions, hier: S.hier, legend: S.legend, lists: S.lists });
+}
+function rebuildAll() {
+  var all = [];
+  MONTHS.forEach(function (m) {
+    var p = S.months[m];
+    if (!p || !p.rows) return;
+    p.rows.forEach(function (r) { all.push({ id: m + ':' + r.r, m: m, r: r.r, v: r.v, mp: r.mp, mo: r.mo, raw: r }); });
+  });
+  S.all = all;
+}
+
+/**
+ * Versões que o navegador realmente tem. Um bloco que falta no cache (ex.: listas de opções
+ * salvas por uma versão antiga do dashboard) não manda versão, e o servidor o envia de novo.
+ */
+function knownVersions() {
+  var v = {};
+  Object.keys(S.versions || {}).forEach(function (k) {
+    if (MONTHS.indexOf(k) >= 0 && !S.months[k]) return;
+    if (k === '_hier' && !(S.hier && (S.hier.gsn || []).length + (S.hier.esn || []).length + (S.hier.gesn || []).length)) return;
+    if (k === '_lists' && !(S.lists && Object.keys(S.lists).some(function (key) { return (S.lists[key] || []).length; }))) return;
+    v[k] = S.versions[k];
+  });
+  return v;
+}
+
+/** Busca na planilha. Envia as versões conhecidas e recebe só os blocos que mudaram. */
+function refresh(opts) {
+  opts = opts || {};
+  if (S.busy && !opts.force) return Promise.resolve();
+  var btn = $('#btnRefresh');
+  btn.classList.add('spin'); btn.disabled = true;
+  var t0 = Date.now();
+  return api('getData', knownVersions()).then(function (res) {
+    var changed = Object.keys(res.months || {});
+    if (res.hierarchy) changed.push('hierarquia');
+    if (res.legend) changed.push('legenda');
+    applyServer(res);
+    S.lastSync = new Date();
+    renderAll();
+    if (!opts.silent) {
+      toast(changed.length ? 'Atualizado: ' + changed.join(', ') + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + 's)' : 'Nada mudou desde a última leitura.', changed.length ? 'ok' : '');
+    }
+  }).catch(function (e) {
+    toast('Erro ao ler a planilha: ' + e.message, 'err');
+  }).then(function () {
+    btn.classList.remove('spin'); btn.disabled = false;
+    $('#loading').classList.add('hide');
+    updateSyncInfo();
+  });
+}
+function updateSyncInfo() {
+  var el = $('#syncInfo');
+  if (!S.lastSync) { el.textContent = 'Mostrando dados salvos neste navegador…'; return; }
+  var t = S.lastSync.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  el.innerHTML = fmtInt.format(S.all.length) + ' vendas · atualizado às ' + t +
+    (S.url ? ' · <a class="link" href="' + esc(S.url) + '" target="_blank">abrir planilha</a>' : '');
+  var b = $('#userBadge');
+  b.textContent = S.user.canEdit ? 'Pode editar' : 'Somente leitura';
+  b.title = S.user.email || '';
+  b.classList.toggle('edit', !!S.user.canEdit);
+}
+
+/** Aplica no estado o bloco devolvido por uma gravação (mês ou hierarquia). */
+function applyMonthResult(res) {
+  S.months[res.month] = res.payload;
+  S.versions[res.month] = res.version;
+  rebuildAll(); persist();
+}
+
+/* ============================================================ filtro principal */
+function passMain(row, except) {
+  var f = S.filters;
+  if (except !== 'month' && f.month.size && !f.month.has(row.m)) return false;
+  for (var i = 1; i < MAIN_FILTERS.length; i++) {
+    var k = MAIN_FILTERS[i].key;
+    if (k === except) continue;
+    if (f[k].size && !f[k].has(String(val(row, k) || ''))) return false;
+  }
+  return true;
+}
+function applyMain() { S.rows = S.all.filter(function (r) { return passMain(r); }); }
+function selectedMonths() { return S.filters.month.size ? MONTHS.filter(function (m) { return S.filters.month.has(m); }) : MONTHS.slice(); }
+
+function renderFilterBar() {
+  var html = '<span class="label">Filtros</span>';
+  MAIN_FILTERS.forEach(function (f) {
+    var sel = S.filters[f.key];
+    var txt = sel.size === 0 ? 'Todos' : sel.size === 1 ? Array.from(sel)[0] || '(vazio)' : sel.size + ' selecionados';
+    if (f.key === 'month' && sel.size) {
+      var q = Object.keys(QUARTERS).find(function (k) { return QUARTERS[k].length === sel.size && QUARTERS[k].every(function (m) { return sel.has(m); }); });
+      txt = q ? q + ' (' + QUARTERS[q].join(', ') + ')' : MONTHS.filter(function (m) { return sel.has(m); }).join(', ');
+    }
+    html += '<button class="dd-btn' + (sel.size ? ' on' : '') + '" data-filter="' + f.key + '"><span class="k">' + f.label + '</span><span class="v">' + esc(txt) +
+      '</span><svg viewBox="0 0 24 24" class="ic"><path d="M6 9l6 6 6-6"/></svg></button>';
+  });
+  var any = MAIN_FILTERS.some(function (f) { return S.filters[f.key].size; });
+  if (any) html += '<button class="link" id="clearMain">Limpar filtros</button>';
+  $('#filterbar').innerHTML = html;
+  $all('[data-filter]').forEach(function (b) { b.addEventListener('click', function () { openMainFilter(b, b.getAttribute('data-filter')); }); });
+  if (any) $('#clearMain').addEventListener('click', function () {
+    MAIN_FILTERS.forEach(function (f) { S.filters[f.key].clear(); });
+    onFiltersChanged();
+  });
+}
+
+function openMainFilter(btn, key) {
+  var options;
+  if (key === 'month') {
+    var counts = {};
+    S.all.forEach(function (r) { if (passMain(r, 'month')) counts[r.m] = (counts[r.m] || 0) + 1; });
+    options = MONTHS.map(function (m) { return { value: m, label: m, count: counts[m] || 0 }; });
+  } else {
+    var c = {};
+    S.all.forEach(function (r) { if (!passMain(r, key)) return; var v = String(val(r, key) || ''); c[v] = (c[v] || 0) + 1; });
+    // mantém visíveis os valores já selecionados, mesmo que zerados por outro filtro
+    S.filters[key].forEach(function (v) { if (!(v in c)) c[v] = 0; });
+    options = Object.keys(c).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); })
+      .map(function (v) { return { value: v, label: v || '(vazio)', count: c[v] }; });
+  }
+  var extra = key === 'month'
+    ? '<div class="pop-chips">' + Object.keys(QUARTERS).map(function (q) { return '<button class="chip" data-q="' + q + '">' + q + '</button>'; }).join('') + '</div>'
+    : '';
+  var pop = Pop.open(btn, checklistHtml(options, S.filters[key], { extra: extra }), { minWidth: 240 });
+  bindChecklist(pop, S.filters[key], onFiltersChanged);
+  $all('[data-q]', pop).forEach(function (ch) {
+    ch.addEventListener('click', function () {
+      S.filters.month.clear();
+      QUARTERS[ch.getAttribute('data-q')].forEach(function (m) { S.filters.month.add(m); });
+      Pop.close(); onFiltersChanged();
+    });
+  });
+}
+
+function onFiltersChanged() {
+  var keep = {};
+  MAIN_FILTERS.forEach(function (f) { keep[f.key] = Array.from(S.filters[f.key]); });
+  Store.pref('filters', keep);
+  renderFilterBar();
+  // reposiciona o popover aberto sem fechar (o botão mudou de texto)
+  if (Pop.el && !Pop.el.hidden && Pop.anchor && !document.body.contains(Pop.anchor)) {
+    var k = Pop.anchor.getAttribute('data-filter');
+    var nb = k && $('[data-filter="' + k + '"]');
+    if (nb) Pop.anchor = nb;
+  }
+  renderData();
+}
+
+/* ============================================================ visão geral */
+function sum(rows, fn) { var t = 0; for (var i = 0; i < rows.length; i++) t += fn(rows[i]); return t; }
+function groupSum(rows, key, fn) {
+  var g = {};
+  rows.forEach(function (r) {
+    var k = String(val(r, key) || '');
+    if (!g[k]) g[k] = { label: k, value: 0, count: 0 };
+    g[k].value += fn(r); g[k].count++;
+  });
+  return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.value - a.value; });
+}
+function metaOf(m) { var p = S.months[m]; return p && typeof p.meta === 'number' ? p.meta : 0; }
+
+function renderOverview() {
+  var rows = S.rows;
+  var months = selectedMonths();
+  var meta = months.reduce(function (a, m) { return a + metaOf(m); }, 0);
+  var rec = sum(rows, function (r) { return num(r, 'recorrente'); });
+  var saast = sum(rows, function (r) { return num(r, 'saastizado'); });
+  var clients = {};
+  rows.forEach(function (r) { var k = fold(val(r, 'razao')); if (k) clients[k] = 1; });
+  var nClients = Object.keys(clients).length;
+  // atingimento do indicador = Recorrente ÷ Meta
+  var att = meta ? rec / meta : null;
+
+  var kp = '';
+  kp += recorrenteKpi(rec, meta, att, months);
+  kp += kpi('Realizado', money(sum(rows, realizado)), 'CDU + Recorrente');
+  kp += kpi('Saastizado', money(saast), 'CDU ÷ 21,83 + Recorrente');
+  // Clientes = razões sociais distintas; embaixo, o total de linhas de venda (propostas repetidas contam cada uma)
+  kp += kpi('Clientes', fmtInt.format(nClients), 'Total de linhas: ' + fmtInt.format(rows.length));
+  $('#kpis').innerHTML = kp;
+
+  var lines3 = [['CDU', 'cdu'], ['SAAS', 'saas'], ['SMS', 'sms']];
+  var rk = lines3.map(function (l) { return kpi(l[0], money(sum(rows, function (r) { return num(r, l[1]); })), ''); }).join('');
+  rk += kpi('CDU + SAAS + SMS', money(sum(rows, function (r) { return num(r, 'cdu') + num(r, 'saas') + num(r, 'sms'); })), '');
+  $('#revenueKpis').innerHTML = rk;
+
+  // Realizado x Meta por mês: todos os meses, respeitando os outros filtros
+  var exceptMonth = S.all.filter(function (r) { return passMain(r, 'month'); });
+  var realByMonth = MONTHS.map(function (m) { return sum(exceptMonth.filter(function (r) { return r.m === m; }), realizado); });
+  var metas = MONTHS.map(metaOf);
+  $('#legRecMeta').innerHTML = '<span><i class="sw" style="background:var(--meta-bar)"></i>Meta</span><span><i class="sw" style="background:var(--series-1)"></i>Realizado</span>' +
+    '<span><i class="sw" style="background:var(--good)"></i>Meta atingida</span>';
+  $('#hintRecMeta').textContent = 'CDU + SMS + SAAS + CLOUD + SERV. RECORRENTE · ' +
+    (S.filters.month.size === 1 ? 'clique em ' + Array.from(S.filters.month)[0] + ' de novo para voltar a todos os meses' : 'clique em um mês para filtrar');
+  Charts.mount($('#chRecMeta'), {
+    kind: 'columns', title: 'Realizado x Meta por mês', categories: MONTHS, values: realByMonth, targets: metas, height: 300,
+    seriesName: 'Realizado', targetName: 'Meta', highlight: S.filters.month.size ? S.filters.month : null, onPick: pickMonth
+  });
+
+  // Acumulado do ano (Realizado x Meta), com projeção no ritmo atual até dezembro
+  var lastWithData = -1;
+  MONTHS.forEach(function (m, i) { if (exceptMonth.some(function (r) { return r.m === m; })) lastWithData = i; });
+  var cutoff = Math.max(lastWithData, +S.today.slice(5, 7) - 1);
+  var accR = [], accM = [], a = 0, b = 0;
+  MONTHS.forEach(function (m, i) { a += realByMonth[i]; b += metas[i]; accR.push(i <= cutoff ? a : null); accM.push(b); });
+  var avg = cutoff >= 0 ? accR[cutoff] / (cutoff + 1) : 0;
+  var proj = MONTHS.map(function (m, i) { return i < cutoff ? null : accR[cutoff] + avg * (i - cutoff); });
+  var hasProj = cutoff < 11 && avg > 0;
+  var endValue = hasProj ? proj[11] : accR[11];
+  var labelGap = Math.abs(endValue - accM[11]) < Math.max(endValue, accM[11], 1) * .08;
+  var up = endValue >= accM[11];
+  var series = [{ name: 'Realizado', values: accR, colorVar: '--series-1', noLabel: hasProj, labelOffset: !hasProj && labelGap ? (up ? -8 : 8) : 0 }];
+  if (hasProj) series.push({ name: 'Projeção', values: proj, colorVar: '--series-1', dash: true, labelOffset: labelGap ? (up ? -8 : 8) : 0 });
+  series.push({ name: 'Meta', values: accM, colorVar: '--series-2', dash: true, labelOffset: labelGap ? (up ? 8 : -8) : 0 });
+  $('#legAcum').innerHTML = '<span><i class="sw line" style="background:var(--series-1)"></i>Realizado</span>' +
+    (hasProj ? '<span><i class="sw line dashed" style="color:var(--series-1)"></i>Projeção</span>' : '') +
+    '<span><i class="sw line dashed" style="color:var(--series-2)"></i>Meta</span>';
+  var metaAno = accM[11];
+  var insight;
+  if (!(avg > 0)) insight = 'Ainda não há vendas para projetar o ano com os filtros atuais.';
+  else if (hasProj) insight = 'No ritmo atual (média de <b>' + money(avg) + '</b> por mês), o ano fecha em cerca de <b>' + money(proj[11]) + '</b>' +
+    (metaAno ? ', ou <b>' + pct(proj[11] / metaAno) + '</b> da meta anual de ' + money(metaAno) + '.' : '.');
+  else insight = 'O ano fechou em <b>' + money(accR[11]) + '</b>' + (metaAno ? ', <b>' + pct(accR[11] / metaAno) + '</b> da meta anual de ' + money(metaAno) + '.' : '.');
+  $('#acumInsight').innerHTML = insight;
+  Charts.mount($('#chAcum'), { kind: 'lines', title: 'Acumulado do ano', categories: MONTHS, series: series, height: 240 });
+
+  renderAging(rows);
+
+  // linhas de receita: ordem fixa, cada linha sempre com a mesma cor
+  var linhas = REVENUE_LINES.map(function (l) {
+    return { label: l[0], value: sum(rows, function (r) { return num(r, l[1]); }), count: rows.filter(function (r) { return num(r, l[1]) > 0; }).length };
+  });
+  Charts.mount($('#chLinhas'), { kind: 'stack', title: 'Venda por linha de receita', items: linhas });
+
+  var recFn = function (r) { return num(r, 'recorrente'); };
+  var withGsn = rows.filter(function (r) { return String(val(r, 'gsn') || '').trim(); });
+  rankCard('chEsn', 'Recorrente por ESN', 'ESN', groupSum(rows, 'esn', recFn));
+  rankCard('chSeg', 'Recorrente por Segmento', 'segmentos', groupSum(rows, 'segmento', recFn));
+  rankCard('chGsn', 'Recorrente por GSN', 'GSN', groupSum(withGsn, 'gsn', recFn), 'só vendas com GSN preenchido');
+
+  S.zoom = {
+    chRecMeta: { title: 'Realizado x Meta por mês', months: MONTHS, real: realByMonth, meta: metas },
+    chAcum: { title: 'Acumulado do ano', months: MONTHS, real: realByMonth, accR: accR, accM: accM, proj: hasProj ? proj : null, meta: metas, series: series },
+    chLinhas: { title: 'Venda por linha de receita', items: linhas },
+    chEsn: S.zoom && S.zoom.chEsn, chSeg: S.zoom && S.zoom.chSeg, chGsn: S.zoom && S.zoom.chGsn
+  };
+  rankZoom('chEsn'); rankZoom('chSeg'); rankZoom('chGsn');
+
+}
+
+/** Indicador principal: Recorrente, com % de atingimento e o valor da meta embaixo. */
+function recorrenteKpi(rec, meta, att, months) {
+  var period = months.length === 12 ? 'no ano' : months.length <= 3 ? 'em ' + months.join(', ') : 'em ' + months.length + ' meses';
+  var cls = att == null ? '' : att >= 1 ? ' good' : '';
+  var sub = meta
+    ? '<b class="att' + cls + '">' + pct(att) + '</b> de atingimento · meta ' + esc(moneyShort(meta))
+    : 'Meta não definida ' + esc(period);
+  return '<div class="kpi kpi-main"><div class="k">Recorrente</div>' +
+    '<div class="v">' + esc(money(rec)) + '</div><div class="d">' + sub + '</div>' +
+    (meta ? '<div class="meter"><span class="' + cls.trim() + '" style="width:' + Math.min(100, Math.max(0, att * 100)) + '%"></span></div>' : '') + '</div>';
+}
+
+function kpi(k, v, d, meter, info) {
+  var h = '<div class="kpi"><div class="k">' + esc(k) + (info ? ' <span title="' + esc(info) + '" style="cursor:help">ⓘ</span>' : '') + '</div><div class="v">' + esc(v) + '</div>';
+  if (d) h += '<div class="d">' + esc(d) + '</div>';
+  if (meter != null) h += '<div class="meter"><span style="width:' + Math.min(100, Math.max(0, meter * 100)) + '%"></span></div>';
+  return h + '</div>';
+}
+
+/* ---------- aguardando análise ---------- */
+var AGING = [
+  { key: 'a', short: 'Até 2 dias', label: 'Até 2 dias', test: function (d) { return d <= 2; }, color: '--good' },
+  { key: 'b', short: '3–15 dias', label: '3 a 15 dias', test: function (d) { return d >= 3 && d <= 15; }, color: '--warning' },
+  { key: 'c', short: '16–30 dias', label: '16 a 30 dias', test: function (d) { return d >= 16 && d <= 30; }, color: '--serious' },
+  { key: 'd', short: '+30 dias', label: 'Mais de 30 dias', test: function (d) { return d > 30; }, color: '--critical' }
+];
+var agingSel = null;
+function renderAging(rows) {
+  var waiting = rows.filter(function (r) { return fold(val(r, 'status')).indexOf('aguardando analise') >= 0; }).map(function (r) {
+    var dc = val(r, 'dataChegada');
+    return { row: r, days: typeof dc === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dc) ? daysBetween(dc, S.today) : null };
+  });
+  var noDate = waiting.filter(function (w) { return w.days == null; });
+  $('#agingTotal').textContent = waiting.length ? fmtInt.format(waiting.length) + ' proposta' + (waiting.length > 1 ? 's' : '') : '';
+  var html = AGING.map(function (b) {
+    var list = waiting.filter(function (w) { return w.days != null && b.test(w.days); });
+    var v = sum(list, function (w) { return num(w.row, 'recorrente'); });
+    return '<button class="age' + (agingSel === b.key ? ' on' : '') + '" data-age="' + b.key + '" title="' + b.label + (list.length ? ' · ' + money(v) + ' de recorrente' : '') + '"' + (list.length ? '' : ' disabled') + '><div class="k"><i class="status-dot" style="background:var(' + b.color + ')"></i>' + b.short +
+      '</div><div class="v">' + fmtInt.format(list.length) + '</div><div class="d">' + (list.length ? moneyShort(v) : '—') + '</div></button>';
+  }).join('');
+  $('#aging').innerHTML = html;
+  $all('[data-age]').forEach(function (b) {
+    b.addEventListener('click', function () { agingSel = agingSel === b.getAttribute('data-age') ? null : b.getAttribute('data-age'); renderAging(S.rows); });
+  });
+  var foot = noDate.length ? '<p class="muted small-note">' + noDate.length + ' sem DATA CHEGADA</p>' : '';
+  if (!waiting.length) { $('#agingList').innerHTML = '<div class="empty">Nenhuma proposta aguardando análise com os filtros atuais.</div>'; return; }
+  // sem faixa escolhida: lista as mais antigas primeiro
+  var shown = agingSel
+    ? waiting.filter(function (w) { var b = AGING.find(function (x) { return x.key === agingSel; }); return w.days != null && b.test(w.days); })
+    : waiting.filter(function (w) { return w.days != null; });
+  shown.sort(function (x, y) { return y.days - x.days; });
+  var colorOf = function (d) { var b = AGING.find(function (x) { return x.test(d); }); return b ? b.color : '--text-muted'; };
+  var t = '<div class="al-head">' + (agingSel ? AGING.find(function (x) { return x.key === agingSel; }).label : 'Mais antigas primeiro') + '</div>';
+  shown.forEach(function (w) {
+    var r = w.row;
+    t += '<div class="al-row" title="' + esc(val(r, 'razao')) + '"><span class="al-days" style="color:var(' + colorOf(w.days) + ')">' + w.days + 'd</span>' +
+      '<span class="al-main"><b>' + esc(val(r, 'razao') || '(sem razão social)') + '</b><small>' + esc([r.m, val(r, 'proposta'), val(r, 'esn')].filter(Boolean).join(' · ')) + '</small></span>' +
+      '<span class="al-val">' + moneyShort(num(r, 'recorrente')) + '</span></div>';
+  });
+  $('#agingList').innerHTML = t + foot;
+}
+
+/* ============================================================ orquestração */
+function renderData() {
+  applyMain();
+  renderOverview();
+  Table.render();
+  if (Drawer.isOpen()) Config.render();
+}
+function renderAll() { renderFilterBar(); renderData(); updateConfigButton(); updateSyncInfo(); }
+
+/* Configuração, Nova venda e Importar: botões só para quem pode editar. */
+function updateConfigButton() {
+  ['#btnConfig', '#btnNewSale', '#btnImport'].forEach(function (id) { $(id).hidden = !S.user.canEdit; });
+  if (!S.user.canEdit && Drawer.isOpen()) Drawer.close();
+}
+$('#btnConfig').addEventListener('click', function () {
+  if (!S.user.canEdit) return;
+  Config.render();
+  Drawer.show(false);
+});
+$('#btnNewSale').addEventListener('click', function () { SaleEditor.create(); });
+$('#btnImport').addEventListener('click', function () { Importer.open(); });
+$('#btnRefresh').addEventListener('click', function () { refresh(); });
+$('#btnTheme').addEventListener('click', function () {
+  var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  Store.pref('theme', next);
+  Charts.redrawAll();
+});
+/* ============================================================ cards de ranking e modal de detalhe */
+var REVENUE_LINES = [['CDU', 'cdu'], ['SMS', 'sms'], ['SAAS', 'saas'], ['CLOUD', 'cloud'], ['SERV. RECORRENTE', 'servRec'], ['SERVIÇO', 'servico']];
+var RANK_TOP = 8;
+var rankData = {};
+
+/** Card mostra só o top 8; o resto fica no modal. */
+function rankCard(id, title, noun, items, note) {
+  var nonZero = items.filter(function (it) { return it.value !== 0; });
+  rankData[id] = { title: title, noun: noun, items: nonZero, note: note };
+  Charts.mount($('#' + id), { kind: 'rank', title: title, items: nonZero, limit: RANK_TOP, valueName: 'Recorrente' });
+  var n = nonZero.length;
+  $('#' + id + 'Hint').textContent = (n > RANK_TOP ? 'Top ' + RANK_TOP + ' de ' + n + ' ' + noun : n + ' ' + noun) + (note ? ' · ' + note : '');
+  var more = $('#' + id + 'More');
+  more.hidden = n <= RANK_TOP;
+  more.textContent = 'ver todos os ' + n + ' ' + noun;
+}
+function rankZoom(id) { S.zoom[id] = rankData[id]; }
+
+/** Texto curto com os filtros ativos, para o cabeçalho do modal. */
+function filterSummary() {
+  var parts = [];
+  MAIN_FILTERS.forEach(function (f) {
+    var sel = S.filters[f.key];
+    if (!sel.size) return;
+    var vals = f.key === 'month' ? MONTHS.filter(function (m) { return sel.has(m); }) : Array.from(sel);
+    parts.push(f.label + ': ' + (vals.length > 3 ? vals.length + ' selecionados' : vals.map(function (v) { return v || '(vazio)'; }).join(', ')));
+  });
+  return parts.length ? parts.join(' · ') : 'Sem filtros · todos os meses';
+}
+
+function modalShell(title, hint, tools) {
+  return '<div class="mh"><div class="card-t"><h3>' + esc(title) + '</h3><span class="hint">' + esc(hint) + '</span></div>' +
+    '<button class="icon-btn" data-mclose aria-label="Fechar"><svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+    (tools ? '<div class="mtools">' + tools + '</div>' : '') + '<div class="mbody"></div>';
+}
+
+/** Clique num mês do gráfico: filtra só esse mês; clicar de novo no mês já filtrado volta para todos. */
+function pickMonth(i) {
+  var m = MONTHS[i], f = S.filters.month;
+  var only = f.size === 1 && f.has(m);
+  f.clear();
+  if (!only) f.add(m);
+  Pop.close();
+  onFiltersChanged();
+}
+
+function openChartModal(id) {
+  var z = S.zoom && S.zoom[id];
+  if (!z) return;
+  Tip.hide();
+  var isRank = !!rankData[id] && z === rankData[id];
+  var tools = isRank ? '<div class="search"><svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" data-mq placeholder="Buscar…"></div>' +
+    '<span class="grow"></span><span class="muted" style="font-size:12px">Total: <b>' + money(z.items.reduce(function (a, b) { return a + b.value; }, 0)) + '</b></span>' : '';
+  Modal.open(modalShell(z.title, filterSummary() + (z.note ? ' · ' + z.note : ''), tools), function (root) {
+    root.querySelector('[data-mclose]').onclick = Modal.close;
+    var body = root.querySelector('.mbody');
+    var leg = id === 'chRecMeta' ? $('#legRecMeta').innerHTML : id === 'chAcum' ? $('#legAcum').innerHTML : '';
+    body.innerHTML = (leg ? '<div class="legend-row" style="margin:0 0 12px">' + leg + '</div>' : '') + '<div class="chart" id="mChart"></div><div id="mTable"></div>';
+    var ch = body.querySelector('#mChart');
+    if (isRank) {
+      var spec = { kind: 'rank', title: z.title, items: z.items, showRank: true, showCount: true, valueName: 'Recorrente' };
+      Charts.mount(ch, spec);
+      var q = root.querySelector('[data-mq]');
+      q.addEventListener('input', function () { spec.query = q.value; Charts.mount(ch, spec); });
+    } else if (id === 'chLinhas') {
+      Charts.mount(ch, { kind: 'stack', title: z.title, items: z.items });
+      var total = z.items.reduce(function (a, b) { return a + b.value; }, 0);
+      body.querySelector('#mTable').innerHTML = '<table class="mini-table"><thead><tr><th>Linha</th><th class="n">Vendido</th><th class="n">Participação</th><th class="n">Propostas com valor</th></tr></thead><tbody>' +
+        z.items.map(function (it, i) {
+          return '<tr><td><span class="legend-sw" style="display:inline-block;vertical-align:-2px;margin-right:8px;background:var(--cat-' + (i + 1) + ')"></span>' + esc(it.label) +
+            '</td><td class="n">' + money(it.value) + '</td><td class="n">' + pct(total ? it.value / total : 0) + '</td><td class="n">' + fmtInt.format(it.count) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    } else if (id === 'chRecMeta') {
+      Charts.mount(ch, { kind: 'columns', title: z.title, categories: z.months, values: z.real, targets: z.meta, seriesName: 'Realizado', targetName: 'Meta', height: 380, highlight: S.filters.month.size ? S.filters.month : null, onPick: function (i) { Modal.close(); pickMonth(i); } });
+      body.querySelector('#mTable').innerHTML = monthTable(['Realizado', 'Meta', '% da meta'], z.months.map(function (m, i) { return [money(z.real[i]), z.meta[i] ? money(z.meta[i]) : '—', z.meta[i] ? pct(z.real[i] / z.meta[i]) : '—']; }));
+    } else if (id === 'chAcum') {
+      Charts.mount(ch, {
+        kind: 'lines', title: z.title, categories: z.months, height: 380, series: z.series
+      });
+      body.querySelector('#mTable').innerHTML = monthTable(['Realizado no mês', 'Realizado acumulado', 'Projeção', 'Meta acumulada', '% acumulado'], z.months.map(function (m, i) {
+        var p = z.proj && z.accR[i] == null ? z.proj[i] : null;
+        return [money(z.real[i]), z.accR[i] == null ? '—' : money(z.accR[i]), p != null ? money(p) : '—', money(z.accM[i]), z.accR[i] != null && z.accM[i] ? pct(z.accR[i] / z.accM[i]) : '—'];
+      }));
+    }
+  }, { wide: true, noFocus: !isRank });
+}
+function monthTable(heads, rows) {
+  return '<table class="mini-table"><thead><tr><th>Mês</th>' + heads.map(function (h) { return '<th class="n">' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    rows.map(function (r, i) { return '<tr><td>' + MONTHS[i] + '</td>' + r.map(function (c) { return '<td class="n">' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+}
+
+// clicar no gráfico, no ícone de ampliar ou em "ver todos" abre o modal
+$all('.zoomable').forEach(function (card) {
+  var id = card.getAttribute('data-zoom');
+  // no Realizado x Meta o clique no gráfico filtra o mês; o modal abre pelo ícone
+  if (!card.classList.contains('no-click-zoom')) card.querySelector('.chart').addEventListener('click', function () { openChartModal(id); });
+  card.querySelector('.expand').addEventListener('click', function () { openChartModal(id); });
+  var more = card.querySelector('.more');
+  if (more) more.addEventListener('click', function () { openChartModal(id); });
+});
+
+/* Revalida sozinho a cada 2 minutos com a aba visível e ninguém editando. */
+setInterval(function () {
+  if (document.hidden || S.busy || Modal.isOpen() || Drawer.isOpen() || (Pop.el && !Pop.el.hidden)) return;
+  refresh({ silent: true });
+}, 120000);
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && S.lastSync && Date.now() - S.lastSync > 60000 && !S.busy) refresh({ silent: true });
+});
+
+window.addEventListener('load', function () {
+  var theme = Store.pref('theme'); if (theme) document.documentElement.setAttribute('data-theme', theme);
+  var saved = Store.pref('filters');
+  if (saved) MAIN_FILTERS.forEach(function (f) { (saved[f.key] || []).forEach(function (v) { S.filters[f.key].add(v); }); });
+  var cache = Store.load();
+  if (cache && cache.cols) {
+    S.cols = cache.cols; S.ci = {}; S.cols.forEach(function (c, i) { S.ci[c.key] = i; });
+    S.months = cache.months || {}; S.versions = cache.versions || {};
+    S.hier = cache.hier || S.hier; S.legend = cache.legend || S.legend; S.lists = cache.lists || S.lists;
+    rebuildAll();
+    $('#loading').classList.add('hide');
+  }
+  if (cache && cache.cols) renderAll();
+  refresh({ silent: true, force: true });
+});
+</script>

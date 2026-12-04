@@ -1,0 +1,299 @@
+<script>
+/* ============================================================ venda: edição (duplo clique) e cadastro manual */
+var SaleEditor = (function () {
+  /** Grupos do formulário, na ordem em que aparecem. */
+  var GROUPS = [
+    { title: 'Proposta', keys: ['proposta', 'oportunidade', 'opCrm', 'chamado', 'status', 'classif'] },
+    { title: 'Cliente', keys: ['codCliente', 'razao', 'segmento', 'produto'] },
+    { title: 'Equipe', keys: ['gsn', 'esn', 'arquiteto', 'respUpload'] },
+    { title: 'Valores', keys: ['cdu', 'sms', 'saas', 'cloud', 'servRec', 'servico', 'recorrente', 'saastizado'] },
+    { title: 'Datas e origem', keys: ['competencia', 'dataChegada', 'dataUpload', 'carCupDesc', 'origem', 'evento'] },
+    { title: 'Observações', keys: ['anotacoes', 'info'] }
+  ];
+  var LIST_KEYS = ['classif', 'status', 'esn', 'gsn', 'arquiteto', 'segmento', 'carCupDesc', 'origem', 'evento', 'respUpload'];
+  var COMPUTED = { recorrente: 'SMS + SAAS + CLOUD + SERV. RECORRENTE', saastizado: 'CDU ÷ 21,83 + Recorrente' };
+  var WIDE = { razao: 1, produto: 1, anotacoes: 1, info: 1 };
+  var CLOSE_ICON = '<svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  function colOf(key) { return S.cols[S.ci[key]]; }
+  function original(row, key) { var v = row.v[S.ci[key]]; return v == null ? '' : v; }
+  function numText(v) { return typeof v === 'number' && v ? fmtNum.format(v) : ''; }
+  function editableKeys() {
+    var out = [];
+    GROUPS.forEach(function (g) { g.keys.forEach(function (k) { if (!COMPUTED[k] && colOf(k)) out.push(k); }); });
+    return out;
+  }
+
+  /** ESNs que respondem ao GSN (aba HIERARQUIA); sem GSN escolhido, todos. */
+  function esnOptions(gsn) {
+    if (!gsn) return (S.lists && S.lists.esn) || [];
+    return (S.hier.esn || []).filter(function (p) { return p.parent === gsn; }).map(function (p) { return p.name; });
+  }
+  /** Opções de um select: "—", o valor atual se não estiver na lista e as opções. */
+  function optionsHtml(opts, v, emptyText) {
+    var has = !v || opts.some(function (o) { return o === String(v); });
+    return '<option value="">' + (emptyText || '—') + '</option>' +
+      (has ? '' : '<option selected value="' + esc(v) + '">' + esc(v) + ' (fora da lista)</option>') +
+      opts.map(function (o) { return '<option' + (o === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('');
+  }
+
+  function field(row, key, canEdit) {
+    var col = colOf(key);
+    if (!col) return '';
+    var v = original(row, key);
+    var id = 'f-' + key;
+    var dis = canEdit ? '' : ' disabled';
+    var input;
+    if (COMPUTED[key]) {
+      input = '<input id="' + id + '" value="' + esc(money(v)) + '" disabled data-computed="' + key + '">';
+    } else if (LIST_KEYS.indexOf(key) >= 0) {
+      var opts = key === 'esn' ? esnOptions(original(row, 'gsn')) : ((S.lists && S.lists[key]) || []);
+      input = '<select id="' + id + '" name="' + key + '"' + dis + '>' + optionsHtml(opts, v) + '</select>';
+    } else if (col.type === 'num') {
+      input = '<div class="money-input"><span>R$</span><input id="' + id + '" name="' + key + '" inputmode="decimal" value="' + esc(numText(v)) + '" placeholder="0,00"' + dis + '></div>';
+    } else if (col.type === 'date') {
+      input = '<input id="' + id + '" name="' + key + '" type="date" value="' + esc(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '') + '"' + dis + '>';
+    } else if (key === 'anotacoes' || key === 'info') {
+      input = '<textarea id="' + id + '" name="' + key + '" rows="3"' + dis + '>' + esc(v) + '</textarea>';
+    } else {
+      input = '<input id="' + id + '" name="' + key + '" value="' + esc(v) + '" autocomplete="off"' + dis + '>';
+    }
+    var note = COMPUTED[key] ? '<small>Calculado pela planilha: ' + COMPUTED[key] + '</small>' : '';
+    return '<div class="field' + (WIDE[key] ? ' span-2' : '') + '"><label for="' + id + '">' + esc(col.label) + '</label>' + input + note + '</div>';
+  }
+
+  /** Valor do formulário já no formato da planilha, ou undefined se inválido. */
+  function readValue(form, key) {
+    var el = form.elements[key];
+    if (!el) return null;
+    var col = colOf(key), raw = el.value;
+    if (col.type === 'num') {
+      if (!String(raw).trim()) return 0;
+      var n = parseMoneyInput(raw);
+      return isNaN(n) ? undefined : Math.round(n * 100) / 100;
+    }
+    return String(raw).trim();
+  }
+  function equal(key, a, b) {
+    var col = colOf(key);
+    if (col.type === 'num') return Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
+    return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
+  }
+
+  function formHtml(row, canEdit, extraTop) {
+    return '<form id="saleForm" class="mbody sale-form" novalidate>' +
+      (canEdit ? '' : '<div class="readonly-note">Modo leitura: você pode ver a venda, mas não alterar.</div>') +
+      (extraTop || '') +
+      GROUPS.map(function (g) {
+        return '<fieldset><legend>' + g.title + '</legend><div class="form-grid">' + g.keys.map(function (k) { return field(row, k, canEdit); }).join('') + '</div></fieldset>';
+      }).join('') + '</form>';
+  }
+
+  /** Liga a prévia dos calculados e a marcação de campos alterados. */
+  function bindForm(root, form, row) {
+    var preview = function () {
+      var g = function (k) { var v = readValue(form, k); return typeof v === 'number' ? v : 0; };
+      var rec = g('sms') + g('saas') + g('cloud') + g('servRec');
+      root.querySelector('[data-computed=recorrente]').value = money(rec);
+      root.querySelector('[data-computed=saastizado]').value = money(g('cdu') / 21.83 + rec);
+    };
+    var mark = function (el) {
+      if (el.name && colOf(el.name)) el.classList.toggle('changed', !equal(el.name, readValue(form, el.name), original(row, el.name)));
+    };
+    form.addEventListener('input', function (e) {
+      mark(e.target);
+      if (['cdu', 'sms', 'saas', 'cloud', 'servRec'].indexOf(e.target.name) >= 0) preview();
+    });
+    // ESN depende do GSN: a lista mostra só quem responde ao GSN escolhido (aba HIERARQUIA)
+    var syncEsn = function () {
+      var gsnEl = form.elements.gsn, esnEl = form.elements.esn;
+      if (!gsnEl || !esnEl) return;
+      var opts = esnOptions(gsnEl.value), cur = esnEl.value;
+      var keep = cur && (opts.indexOf(cur) >= 0 || (cur === original(row, 'esn') && gsnEl.value === String(original(row, 'gsn'))));
+      esnEl.innerHTML = optionsHtml(opts, keep ? cur : '', gsnEl.value && !opts.length ? 'Nenhum ESN para este GSN' : (gsnEl.value ? 'Escolha o ESN' : '—'));
+      mark(esnEl);
+    };
+    form.addEventListener('change', function (e) {
+      mark(e.target);
+      if (e.target.name === 'gsn') syncEsn();
+      // ESN escolhido sem GSN: preenche o GSN pela hierarquia
+      if (e.target.name === 'esn' && form.elements.gsn && !form.elements.gsn.value) {
+        var p = (S.hier.esn || []).find(function (x) { return x.name === e.target.value; });
+        if (p && p.parent && (S.lists.gsn || []).indexOf(p.parent) >= 0) {
+          form.elements.gsn.value = p.parent; mark(form.elements.gsn);
+          var esn = e.target.value; syncEsn(); form.elements.esn.value = esn; mark(form.elements.esn);
+        }
+      }
+    });
+    preview.syncEsn = syncEsn;
+    return preview;
+  }
+
+  /* ---------------------------------------------------------- editar venda existente */
+  function open(row) {
+    if (!row) return;
+    var canEdit = !!S.user.canEdit;
+    var mk = function (type, mark) {
+      if (!mark) return '';
+      var l = (S.legend.items || []).find(function (i) { return i.type === type && i.color === mark.c; });
+      return '<span class="mark" style="background:' + mark.c + ';cursor:default" title="' + esc(l ? l.label : 'cor fora da LEGENDA') + '">' + (type === 'proposta' ? 'PROP' : 'OPOR') + '</span>';
+    };
+    var title = (original(row, 'razao') || 'Venda sem razão social');
+    var sub = [row.m, 'linha ' + row.r, original(row, 'proposta')].filter(Boolean).join(' · ');
+    var html = '<div class="mh"><div class="card-t"><h3>' + esc(title) + '</h3><span class="hint">' + esc(sub) + '</span></div>' +
+      '<span class="marks" style="margin-left:auto">' + mk('proposta', row.mp) + mk('oportunidade', row.mo) + '</span>' +
+      '<button class="icon-btn" data-mclose aria-label="Fechar" style="margin-left:8px">' + CLOSE_ICON + '</button></div>' +
+      formHtml(row, canEdit) +
+      '<div class="mfoot"><span class="muted" id="saleMsg">' + (canEdit ? 'Só os campos alterados são gravados na aba ' + row.m + '.' : '') + '</span><span class="grow"></span>' +
+      '<button class="btn" type="button" data-mclose>' + (canEdit ? 'Cancelar' : 'Fechar') + '</button>' +
+      (canEdit ? '<button class="btn primary" type="submit" form="saleForm">Salvar na planilha</button>' : '') + '</div>';
+
+    Modal.open(html, function (root) {
+      $all('[data-mclose]', root).forEach(function (b) { b.onclick = Modal.close; });
+      var form = root.querySelector('#saleForm');
+      if (canEdit) bindForm(root, form, row);
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        if (!canEdit) return;
+        var changes = {}, expect = {}, bad = [];
+        editableKeys().forEach(function (k) {
+          if (!form.elements[k]) return;
+          var v = readValue(form, k);
+          if (v === undefined) { bad.push(colOf(k).label); return; }
+          if (!equal(k, v, original(row, k))) { changes[k] = v; expect[k] = original(row, k); }
+        });
+        if (bad.length) { $('#saleMsg').textContent = 'Valor inválido em: ' + bad.join(', ') + '.'; return; }
+        if (!Object.keys(changes).length) { Modal.close(); toast('Nada foi alterado.'); return; }
+        ['proposta', 'oportunidade', 'razao'].forEach(function (k) { if (!(k in expect)) expect[k] = original(row, k); });
+        var btn = root.querySelector('button[type=submit]');
+        btn.disabled = true; btn.textContent = 'Salvando…';
+        S.busy++;
+        api('updateRow', { month: row.m, row: row.r, changes: changes, expect: expect }).then(function (res) {
+          if (res && res.conflict) {
+            toast(res.message, 'err', { label: 'Atualizar dados', fn: function () { refresh(); } });
+            btn.disabled = false; btn.textContent = 'Salvar na planilha';
+            return;
+          }
+          applyMonthResult(res);
+          Modal.close();
+          renderData();
+          var n = Object.keys(changes).length;
+          toast(n + ' campo' + (n > 1 ? 's' : '') + ' salvo' + (n > 1 ? 's' : '') + ' na aba ' + row.m + '.' +
+            (res.skipped && res.skipped.length ? ' Não gravado (fórmula na planilha): ' + res.skipped.join(', ') + '.' : ''), 'ok');
+        }).catch(function (err) {
+          toast('Não foi possível salvar: ' + err.message, 'err');
+          btn.disabled = false; btn.textContent = 'Salvar na planilha';
+        }).then(function () { S.busy--; });
+      };
+    }, { wide: true, noFocus: !canEdit });
+  }
+
+  /* ---------------------------------------------------------- nova venda */
+
+  /** Mês sugerido: o único mês filtrado ou o mês de hoje. */
+  function defaultMonth() {
+    var sel = Array.from(S.filters.month);
+    return sel.length === 1 ? sel[0] : MONTHS[Number(S.today.slice(5, 7)) - 1] || 'JAN';
+  }
+
+  /** Vendas já lançadas com o mesmo número de proposta ou oportunidade. */
+  function findDuplicates(values) {
+    var out = [];
+    ['proposta', 'oportunidade'].forEach(function (k) {
+      var v = String(values[k] || '').trim().toUpperCase();
+      if (!v) return;
+      S.all.forEach(function (r) {
+        if (String(val(r, k) || '').trim().toUpperCase() === v) out.push(colOf(k).label + ' ' + values[k] + ' já está em ' + r.m + ' (linha ' + r.r + ')');
+      });
+    });
+    return out;
+  }
+
+  function create() {
+    if (!S.user.canEdit) return;
+    var empty = { v: [] };
+    var month = defaultMonth();
+    var monthField = '<fieldset><legend>Onde gravar</legend><div class="form-grid"><div class="field"><label for="f-month">Aba do mês</label>' +
+      '<select id="f-month" name="month">' + MONTHS.map(function (m) { return '<option' + (m === month ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field span-3"><label>&nbsp;</label><span class="form-tip">A venda entra no fim da aba escolhida. RECORRENTE e SAASTIZADO são calculados pela planilha.</span></div></div></fieldset>';
+    var html = '<div class="mh"><div class="card-t"><h3>Nova venda</h3><span class="hint" id="newSub">Preencha pelo menos PROPOSTA, OPORTUNIDADE ou RAZÃO SOCIAL</span></div>' +
+      '<button class="icon-btn" data-mclose aria-label="Fechar">' + CLOSE_ICON + '</button></div>' +
+      formHtml(empty, true, monthField) +
+      '<div class="mfoot"><span class="muted" id="saleMsg"></span><span class="grow"></span>' +
+      '<button class="btn" type="button" data-mclose>Cancelar</button>' +
+      '<button class="btn" type="submit" form="saleForm" data-another>Salvar e adicionar outra</button>' +
+      '<button class="btn primary" type="submit" form="saleForm">Salvar</button></div>';
+
+    var saved = 0;
+    Modal.open(html, function (root) {
+      $all('[data-mclose]', root).forEach(function (b) { b.onclick = Modal.close; });
+      var form = root.querySelector('#saleForm');
+      var preview = bindForm(root, form, empty);
+      var msg = root.querySelector('#saleMsg');
+      var confirmDup = '';
+      var another = false;
+      $all('button[type=submit]', root).forEach(function (b) { b.addEventListener('click', function () { another = b.hasAttribute('data-another'); }); });
+      form.addEventListener('input', function () { confirmDup = ''; });
+
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        var values = {}, bad = [];
+        editableKeys().forEach(function (k) {
+          var v = readValue(form, k);
+          if (v === undefined) { bad.push(colOf(k).label); return; }
+          if (v !== '' && v !== 0) values[k] = v;
+        });
+        msg.classList.remove('err');
+        if (bad.length) { msg.textContent = 'Valor inválido em: ' + bad.join(', ') + '.'; msg.classList.add('err'); return; }
+        if (!values.proposta && !values.oportunidade && !values.razao) {
+          msg.textContent = 'Preencha pelo menos PROPOSTA, OPORTUNIDADE ou RAZÃO SOCIAL.'; msg.classList.add('err');
+          (form.elements.proposta || form.elements.razao).focus();
+          return;
+        }
+        var dups = findDuplicates(values), key = JSON.stringify(values);
+        if (dups.length && confirmDup !== key) {
+          confirmDup = key;
+          msg.textContent = dups[0] + '. Clique em salvar de novo para incluir mesmo assim.'; msg.classList.add('err');
+          return;
+        }
+        var m = form.elements.month.value;
+        var btns = $all('button[type=submit]', root);
+        btns.forEach(function (b) { b.disabled = true; });
+        msg.textContent = 'Salvando…';
+        S.busy++;
+        api('addRows', { rows: [{ month: m, values: values }] }).then(function (res) {
+          (res.months || []).forEach(applyMonthResult);
+          renderData();
+          saved++;
+          var where = 'Venda salva na aba ' + m + ', linha ' + res.rows[m][0] + '.';
+          if (another) {
+            // limpa o formulário e mantém o mês para a próxima
+            form.reset();
+            form.elements.month.value = m;
+            $all('.changed', form).forEach(function (el) { el.classList.remove('changed'); });
+            preview();
+            if (form.elements.esn) form.elements.esn.value = ''; // o reset do navegador volta a última opção marcada
+            preview.syncEsn();
+            confirmDup = '';
+            msg.textContent = where + ' Preencha a próxima.';
+            root.querySelector('#newSub').textContent = saved + (saved > 1 ? ' vendas incluídas' : ' venda incluída') + ' nesta janela';
+            var first = form.elements.proposta || form.querySelector('input:not([disabled])');
+            if (first) first.focus();
+          } else {
+            Modal.close();
+            toast(where, 'ok');
+          }
+        }).catch(function (err) {
+          msg.textContent = 'Não foi possível salvar: ' + err.message; msg.classList.add('err');
+        }).then(function () {
+          S.busy--;
+          btns.forEach(function (b) { b.disabled = false; });
+        });
+      };
+      setTimeout(function () { if (form.elements.proposta) form.elements.proposta.focus(); }, 0);
+    }, { wide: true });
+  }
+
+  return { open: open, create: create, defaultMonth: defaultMonth, GROUPS: GROUPS, LIST_KEYS: LIST_KEYS, COMPUTED: COMPUTED, editableKeys: editableKeys, findDuplicates: findDuplicates };
+})();
+</script>

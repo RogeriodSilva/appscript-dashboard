@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <div class="sticky-head">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>Dashboard de Vendas</h1>
+        <p class="sub" id="syncInfo">Carregando…</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="user-badge" id="userBadge"></span>
+      <button class="btn" id="btnRefresh" title="Busca na planilha só o que mudou">
+        <svg viewBox="0 0 24 24" class="ic"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
+        Atualizar dados
+      </button>
+      <button class="btn" id="btnConfig" hidden title="Meta e hierarquia">
+        <svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+      <button class="btn icon" id="btnTheme" title="Alternar tema claro/escuro">
+        <svg viewBox="0 0 24 24" class="ic"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="filterbar" id="filterbar" aria-label="Filtro principal"></section>
+  </div>
+
+  <main>
+    <section class="view active" id="view-overview">
+      <div class="kpis" id="kpis"></div>
+
+      <article class="card zoomable no-click-zoom" data-zoom="chRecMeta">
+        <header class="card-h"><div class="card-t"><h2>Realizado x Meta por mês</h2><span class="hint" id="hintRecMeta"></span></div><div class="legend-row inline" id="legRecMeta"></div><button class="icon-btn expand" title="Ampliar" aria-label="Ampliar"><svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></header>
+        <div class="chart" id="chRecMeta"></div>
+      </article>
+
+      <div class="grid g-21">
+        <article class="card zoomable" data-zoom="chAcum">
+          <header class="card-h"><div class="card-t"><h2>Acumulado do ano</h2><span class="hint">Realizado e Meta somados mês a mês</span></div><div class="legend-row inline" id="legAcum"></div><button class="icon-btn expand" title="Ampliar" aria-label="Ampliar"><svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></header>
+          <p class="insight" id="acumInsight"></p>
+          <div class="chart" id="chAcum"></div>
+        </article>
+        <article class="card aging-card">
+          <header class="card-h"><div class="card-t"><h2>Aguardando análise</h2><span class="hint">Há quanto tempo chegaram (DATA CHEGADA)</span></div><span class="hmeta" id="agingTotal"></span></header>
+          <div class="aging" id="aging"></div>
+          <div class="aging-list" id="agingList"></div>
+        </article>
+      </div>
+
+      <h3 class="section-title">Linhas de receita</h3>
+      <div class="kpis small" id="revenueKpis"></div>
+      <article class="card zoomable" data-zoom="chLinhas">
+        <header class="card-h"><div class="card-t"><h2>Venda por linha de receita</h2><span class="hint">Quanto cada linha representa do total vendido</span></div><button class="icon-btn expand" title="Ampliar" aria-label="Ampliar"><svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></header>
+        <div class="chart" id="chLinhas"></div>
+      </article>
+      <div class="grid g-3">
+        <article class="card zoomable rank-card" data-zoom="chEsn">
+          <header class="card-h"><div class="card-t"><h2>Recorrente por ESN</h2><span class="hint" id="chEsnHint"></span></div><button class="icon-btn expand" title="Ampliar" aria-label="Ampliar"><svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></header>
+          <div class="chart" id="chEsn"></div>
+          <button class="link more" id="chEsnMore" hidden></button>
+        </article>
+        <article class="card zoomable rank-card" data-zoom="chSeg">
+          <header class="card-h"><div class="card-t"><h2>Recorrente por Segmento</h2><span class="hint" id="chSegHint"></span></div><button class="icon-btn expand" title="Ampliar" aria-label="Ampliar"><svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></header>
+          <div class="chart" id="chSeg"></div>
+          <button class="link more" id="chSegMore" hidden></button>
+        </article>
+        <article class="card zoomable rank-card" data-zoom="chGsn">
+          <header class="card-h"><div class="card-t"><h2>Recorrente por GSN</h2><span class="hint" id="chGsnHint"></span></div><button class="icon-btn expand" title="Ampliar" aria-label="Ampliar"><svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></header>
+          <div class="chart" id="chGsn"></div>
+          <button class="link more" id="chGsnMore" hidden></button>
+        </article>
+      </div>
+
+      <article class="card table-card">
+        <header class="card-h"><div class="card-t"><h2>Propostas</h2><span class="hint" id="tblHint">Clique duas vezes numa linha para ver ou editar a venda</span></div>
+          <div class="card-actions">
+            <button class="btn" id="btnImport" hidden title="Incluir várias vendas a partir de uma planilha">
+              <svg viewBox="0 0 24 24" class="ic"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v3h16v-3"/></svg>
+              Importar planilha
+            </button>
+            <button class="btn primary" id="btnNewSale" hidden>
+              <svg viewBox="0 0 24 24" class="ic"><path d="M12 5v14M5 12h14"/></svg>
+              Nova venda
+            </button>
+          </div>
+        </header>
+        <div class="table-toolbar">
+          <div class="search">
+            <svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="tblSearch" type="search" placeholder="Buscar em qualquer coluna…">
+          </div>
+          <div class="dd" id="colPicker"></div>
+          <button class="btn" id="btnClearCol">Limpar filtros das colunas</button>
+          <span class="grow"></span>
+          <label class="page-size" for="pageSize">Mostrar <input id="pageSize" type="number" min="1" max="1000" step="1" value="15" inputmode="numeric"> por página</label>
+          <span class="muted" id="tblCount"></span>
+          <button class="btn" id="btnExport">
+            <svg viewBox="0 0 24 24" class="ic"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg>
+            Exportar Excel
+          </button>
+        </div>
+        <div class="table-wrap" id="tableWrap"></div>
+        <div class="pager" id="pager"></div>
+      </article>
+    </section>
+  </main>
+
+  <!-- Configuração: painel lateral aberto pelo botão do topo (só para quem pode editar) -->
+  <div class="drawer-bg" id="configDrawer" hidden>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="configTitle" tabindex="-1">
+      <header class="drawer-h">
+        <div class="card-t"><h2 id="configTitle">Configuração</h2><span class="hint">Meta por mês, hierarquia de vendas e virada de ano</span></div>
+        <button class="icon-btn" data-close-drawer aria-label="Fechar"><svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+      <div class="drawer-body">
+        <div class="readonly-note" id="readonlyNote" hidden>Você está em modo leitura. Para editar, peça para incluir seu e-mail na aba CONFIG › EDITORES.</div>
+        <article class="card">
+          <header class="card-h"><h2>Definição de meta</h2><span class="hint">Grava direto na célula Meta da aba do mês</span></header>
+          <form class="meta-form" id="metaForm">
+            <select id="metaMonth"></select>
+            <div class="money-input"><span>R$</span><input id="metaValue" inputmode="decimal" placeholder="0,00"></div>
+            <button class="btn primary" type="submit">Salvar meta</button>
+          </form>
+          <div id="metaTable"></div>
+        </article>
+        <article class="card" id="hierCard"></article>
+        <article class="card" id="yearCard"></article>
+      </div>
+    </aside>
+  </div>
+
+  <div class="popover" id="popover" hidden></div>
+  <div class="modal-bg" id="modal" hidden><div class="modal" role="dialog" aria-modal="true"></div></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="tooltip" id="tooltip" hidden></div>
+  <div class="loading" id="loading"><div class="spinner"></div><p>Lendo a planilha…</p></div>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <?!= include('JsUtil'); ?>
+  <?!= include('JsCharts'); ?>
+  <?!= include('JsApp'); ?>
+  <?!= include('JsTable'); ?>
+  <?!= include('JsConfig'); ?>
+  <?!= include('JsEdit'); ?>
+  <?!= include('JsImport'); ?>
+</body>
+</html>
