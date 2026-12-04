@@ -258,6 +258,20 @@
     <p id="errorMsg" class="text-sm text-gray-600"></p>
   </div>
 
+  <!-- Falha ao atualizar com o painel já aberto: os dados anteriores continuam na tela -->
+  <div id="avisoCarga" role="alert"
+    class="hidden fixed bottom-5 left-5 z-[60] max-w-sm rounded-2xl border border-red-200 bg-surface p-4 shadow-lg">
+    <p class="text-sm font-semibold text-red-700">Não foi possível atualizar os dados</p>
+    <p id="avisoCargaMsg" class="mt-1 text-xs text-gray-600 break-words"></p>
+    <p class="mt-1 text-xs text-gray-500">O painel continua mostrando os dados anteriores.</p>
+    <div class="mt-3 flex gap-2">
+      <button type="button" id="avisoCargaTentar"
+        class="px-3 py-1.5 text-sm font-semibold rounded-lg bg-accent text-white hover:bg-accent-forte">Tentar de novo</button>
+      <button type="button" onclick="document.getElementById('avisoCarga').classList.add('hidden')"
+        class="px-3 py-1.5 text-sm font-medium rounded-lg text-gray-700 hover:bg-gray-100">Fechar</button>
+    </div>
+  </div>
+
   <main id="app" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
 
     <!-- Cabeçalho -->
@@ -266,7 +280,8 @@
         <h1 class="text-[1.75rem] leading-tight font-extrabold tracking-tight">
           <?= titulo ?>
         </h1>
-        <p id="atualizado" class="text-sm text-gray-500 mt-1"></p>
+        <p class="text-sm text-gray-500 mt-1"><span id="atualizado"></span>
+          <span id="statusCarga" role="status" aria-live="polite" class="ml-1 font-semibold text-blue-700"></span></p>
       </div>
       <div class="flex flex-wrap gap-2 self-start sm:self-auto">
         <button id="btnReload"
@@ -338,15 +353,6 @@
       <div id="parados" class="bg-surface border border-gray-200 rounded-2xl p-5 flex flex-col"></div>
     </section>
 
-    <!-- Contratos por status -->
-    <section>
-      <div class="flex items-baseline justify-between mb-2">
-        <h2 class="text-base font-bold text-gray-900">Contratos por status</h2>
-        <p class="text-xs text-gray-500">Clique em um card para filtrar</p>
-      </div>
-      <div id="status" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
-    </section>
-
     <!-- KPIs gerais -->
     <section id="kpis" class="grid grid-cols-1 md:grid-cols-3 gap-4"></section>
 
@@ -361,10 +367,10 @@
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
         <div class="flex items-start justify-between gap-2 mb-4">
           <div>
-            <h2 class="text-base font-bold text-gray-900">SaaStizado por ESN</h2>
+            <h2 class="text-base font-bold text-gray-900">Recorrente por ESN</h2>
             <p class="text-xs text-gray-500">Top 10 · clique para ver todos</p>
           </div>
-          <button type="button" data-ampliar="chEsn" title="Ver todos" aria-label="Ampliar gráfico SaaStizado por ESN"
+          <button type="button" data-ampliar="chEsn" title="Ver todos" aria-label="Ampliar gráfico Recorrente por ESN"
             class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
         </div>
         <div class="relative h-72"><canvas id="chEsn" class="cursor-zoom-in"></canvas></div>
@@ -372,10 +378,10 @@
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
         <div class="flex items-start justify-between gap-2 mb-4">
           <div>
-            <h2 class="text-base font-bold text-gray-900">SaaStizado por segmento</h2>
+            <h2 class="text-base font-bold text-gray-900">Recorrente por segmento</h2>
             <p class="text-xs text-gray-500">Top 10 · clique para ver todos</p>
           </div>
-          <button type="button" data-ampliar="chSegmento" title="Ver todos" aria-label="Ampliar gráfico SaaStizado por segmento"
+          <button type="button" data-ampliar="chSegmento" title="Ver todos" aria-label="Ampliar gráfico Recorrente por segmento"
             class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
         </div>
         <div class="relative h-72"><canvas id="chSegmento" class="cursor-zoom-in"></canvas></div>
@@ -383,44 +389,18 @@
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
         <div class="flex items-start justify-between gap-2 mb-4">
           <div>
-            <h2 class="text-base font-bold text-gray-900">SaaStizado por GSN</h2>
+            <h2 class="text-base font-bold text-gray-900">Recorrente por GSN</h2>
             <p class="text-xs text-gray-500">Top 10 · clique para ver todos</p>
           </div>
-          <button type="button" data-ampliar="chGsn" title="Ver todos" aria-label="Ampliar gráfico SaaStizado por GSN"
+          <button type="button" data-ampliar="chGsn" title="Ver todos" aria-label="Ampliar gráfico Recorrente por GSN"
             class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
         </div>
         <div class="relative h-72"><canvas id="chGsn" class="cursor-zoom-in"></canvas></div>
       </div>
       <div class="bg-surface border border-gray-200 rounded-2xl p-5">
-        <h2 class="text-base font-bold text-gray-900">Composição dos valores</h2>
+        <h2 class="text-base font-bold text-gray-900">Venda por linha de receita</h2>
         <p class="text-xs text-gray-500 mb-4">Soma por tipo (R$)</p>
         <div class="relative h-72"><canvas id="chTipos"></canvas></div>
-      </div>
-      <!-- Conversão -->
-      <div class="lg:col-span-2 bg-surface border border-gray-200 rounded-2xl p-5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 class="text-base font-bold text-gray-900">Conversão das propostas</h2>
-            <p id="convResumo" class="mt-1 text-sm text-gray-600"></p>
-          </div>
-          <div id="convPor" role="group" aria-label="Agrupar conversão por"
-            class="inline-flex rounded-lg border border-gray-300 p-0.5 text-sm font-medium">
-            <button type="button" data-por="esn" class="px-3 py-1.5 rounded-md">Por ESN</button>
-            <button type="button" data-por="segmento" class="px-3 py-1.5 rounded-md">Por segmento</button>
-          </div>
-          <button type="button" data-ampliar="chConversao" title="Ver todos" aria-label="Ampliar gráfico de conversão"
-            class="flex p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"><span class="material-symbols-outlined sm" aria-hidden="true">open_in_full</span></button>
-        </div>
-        <div class="mt-3 mb-4 flex flex-wrap items-center gap-4 text-xs text-gray-600" aria-hidden="true">
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
-              style="background:rgb(var(--ok))"></span>Contrato gerado</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
-              style="background:rgb(var(--meta))"></span>Em andamento</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded"
-              style="background:rgb(var(--perigo))"></span>Reprovada</span>
-        </div>
-        <div class="relative h-80"><canvas id="chConversao" class="cursor-zoom-in" role="img"
-            aria-label="Porcentagem de propostas com contrato gerado, em andamento e reprovadas"></canvas></div>
       </div>
     </section>
 
@@ -548,7 +528,7 @@
     // Tabela: tem todas as colunas da planilha (a lista vem do servidor, na ordem da planilha).
     // Estas aparecem por padrão; as outras a pessoa liga no botão "Colunas" (fica salvo no navegador).
     const COLUNAS_PADRAO = ['mes', 'classif', 'status', 'proposta', 'razaoSocial', 'esn',
-      'segmento', 'produto', 'saastizado', 'servico', 'dataChegada'];
+      'segmento', 'produto', 'saastizado', 'recorrente', 'servico', 'dataChegada'];
     const TEXTO_LONGO = ['razaoSocial', 'produto', 'obs', 'info'];   // cortadas com "…" na tabela
 
     // ================= Estado =================
@@ -561,7 +541,12 @@
     // ...e as colunas visíveis da tabela
     S.colunas = [];
     S.colVisiveis = new Set(COLUNAS_PADRAO);
-    try { const c = JSON.parse(localStorage.getItem('dashboard.colunas')); if (Array.isArray(c) && c.length) S.colVisiveis = new Set(c); } catch (e) { }
+    try {
+      const c = JSON.parse(localStorage.getItem('dashboard.colunas'));
+      if (Array.isArray(c) && c.length) S.colVisiveis = new Set(c);
+      // A coluna Recorrente é nova: aparece uma vez para quem já tinha escolhido as colunas
+      if (!localStorage.getItem('dashboard.colRecorrente')) { S.colVisiveis.add('recorrente'); localStorage.setItem('dashboard.colRecorrente', '1'); }
+    } catch (e) { }
     const charts = {};
     const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
     const brl2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -574,22 +559,170 @@
     const fmtData = s => s ? s.split('-').reverse().join('/') : '';
 
     // ================= Carregamento =================
-    function carregar(forcar) {
-      $('loading').classList.remove('hidden');
+    // 1ª carga: tela de "Carregando dados...". Depois disso, atualiza em segundo plano:
+    // o painel fica na tela (filtros, tabela e rolagem iguais) e só o cabeçalho avisa que está atualizando.
+    //
+    // Revalidação (como o stale-while-revalidate do Next.js): o servidor responde com o cache na hora;
+    // se esses dados têm mais de frescoSegundos, o painel já mostra e busca a versão nova por trás.
+    // silencioso: revalidação automática; se falhar, não mostra aviso (os dados do cache continuam).
+    S.pedido = 0;
+    function carregar(forcar, silencioso) {
+      const fundo = !!S.dados, n = ++S.pedido;   // n: só a resposta do pedido mais recente vale
+      if (fundo) atualizando(true); else $('loading').classList.remove('hidden');
       google.script.run
-        .withSuccessHandler(receber)
+        .withSuccessHandler(d => {
+          if (n !== S.pedido) return;
+          receber(d);
+          if (fundo) atualizando(false);
+          if (d.doCache && idadeDados() > (d.frescoSegundos || 120) * 1000) carregar(true, true);
+        })
         .withFailureHandler(e => {
+          if (n !== S.pedido) return;
+          const msg = (e && e.message) || String(e);
+          if (fundo) { atualizando(false); if (!silencioso) avisoFalha(msg, forcar); return; }
           $('loading').classList.add('hidden');
           $('error').classList.remove('hidden');
-          $('errorMsg').textContent = e.message || e;
+          $('errorMsg').textContent = msg;
         })
         .getDashboardData(!!forcar);
     }
 
+    // Idade dos dados na tela (ms), pela hora em que o servidor leu a planilha
+    const idadeDados = () => S.dados ? Date.now() - new Date(S.dados.atualizadoEm).getTime() : Infinity;
+
+    // "atualizado há 3 min" no cabeçalho (a data completa fica no title)
+    function mostrarIdade() {
+      if (!S.dados) return;
+      const min = Math.floor(idadeDados() / 60000);
+      const quando = min < 1 ? 'agora' : min < 60 ? `há ${min} min` : min < 1440 ? `há ${Math.floor(min / 60)} h` : `em ${new Date(S.dados.atualizadoEm).toLocaleDateString('pt-BR')}`;
+      const el = $('atualizado');
+      el.textContent = `${int.format(qtdPropostas(S.vendas))} propostas · atualizado ${quando}`;
+      el.title = 'Dados lidos da planilha em ' + new Date(S.dados.atualizadoEm).toLocaleString('pt-BR');
+    }
+    setInterval(mostrarIdade, 30000);
+
+    // Voltou para a aba depois de um tempo: revalida se os dados ficaram velhos
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !S.dados || S.cargaAtiva) return;
+      if (idadeDados() > (S.dados.frescoSegundos || 120) * 1000) carregar(true, true);
+      else consultarNovidades();   // voltou para a aba: confere na hora se alguém mudou algo
+    });
+
+    // Trabalhos em andamento (atualizar dados, salvar venda…): o cabeçalho mostra o mais recente
+    // e o ícone de atualizar gira enquanto houver algum.
+    S.ocupado = new Map();
+    let idOcupado = 0;
+    window.ocupado = (texto) => { const id = ++idOcupado; S.ocupado.set(id, texto); mostrarOcupado(); return () => { S.ocupado.delete(id); mostrarOcupado(); }; };
+    function mostrarOcupado() {
+      const textos = [...S.ocupado.values()], sim = textos.length > 0;
+      const b = $('btnReload');
+      b.setAttribute('aria-busy', S.cargaAtiva ? 'true' : 'false');
+      b.querySelector('.material-symbols-outlined').classList.toggle('animate-spin', sim);
+      $('statusCarga').textContent = sim ? textos[textos.length - 1] : (S.avisoBreve || '');
+    }
+    // Recado de alguns segundos no cabeçalho (quando não há nada em andamento)
+    let tAviso = null;
+    function avisoBreve(texto) {
+      S.avisoBreve = texto; mostrarOcupado();
+      clearTimeout(tAviso); tAviso = setTimeout(() => { S.avisoBreve = ''; mostrarOcupado(); }, 6000);
+    }
+
+    // ---------- Novidades de outras pessoas ----------
+    // O servidor não consegue avisar o navegador: a cada 25 s (com a aba visível) o painel pergunta
+    // qual é a versão dos dados (chamada leve, não lê a planilha). Se outra pessoa gravou algo,
+    // busca só os meses que mudaram; se mudou lista ou hierarquia, recarrega tudo em segundo plano.
+    const INTERVALO_NOVIDADES = 25000;
+    let consultando = false;
+    function consultarNovidades() {
+      if (!S.dados || consultando || S.cargaAtiva || S.ocupado.size || document.visibilityState !== 'visible') return;
+      consultando = true;
+      const fim = () => { consultando = false; };
+      google.script.run
+        .withFailureHandler(fim)   // falhou: tenta na próxima rodada, sem incomodar
+        .withSuccessHandler(r => {
+          if (!r || r.versao === S.versao) return fim();
+          if (r.tudo) { fim(); return carregar(false, true); }
+          if (!r.meses || !r.meses.length) { S.versao = Math.max(S.versao || 0, r.versao); return fim(); }
+          google.script.run
+            .withFailureHandler(fim)
+            .withSuccessHandler(meses => {
+              fim();
+              if (S.cargaAtiva) return;   // uma recarga completa começou nesse meio-tempo: ela já traz tudo
+              aplicarMeses(meses);
+              S.versao = Math.max(S.versao || 0, r.versao);
+              avisoBreve(`Dados atualizados: ${r.meses.join(', ')}`);
+            })
+            .getMeses(r.meses);
+        })
+        .getNovidades(S.versao);
+    }
+    setInterval(consultarNovidades, INTERVALO_NOVIDADES);
+
+    let fimCarga = null;
+    function atualizando(sim) {
+      if (fimCarga) { fimCarga(); fimCarga = null; }
+      S.cargaAtiva = sim;
+      if (sim) { fimCarga = ocupado('Atualizando…'); $('avisoCarga').classList.add('hidden'); }
+      else mostrarOcupado();
+    }
+
+    /**
+     * Depois de salvar: troca só os meses que o servidor releu (res.meses) e redesenha.
+     * Uma recarga completa que ainda esteja a caminho é descartada (ela leu antes da gravação).
+     */
+    window.aplicarMeses = (meses, versao) => {
+      if (!S.dados || !meses || !meses.length) return carregar(true);
+      if (S.cargaAtiva) { S.pedido++; atualizando(false); }
+      // Gravação própria: só avança a versão se não houve gravação de outra pessoa no meio
+      // (se houve, a próxima consulta de novidades busca o que faltou)
+      if (versao && S.versao === versao - 1) S.versao = versao;
+      meses.forEach(m => { S.dados.meses[m.ordem] = m; });
+      prepararVendas();
+      montarFiltros();
+      render();
+    };
+
+    function avisoFalha(msg, forcar) {
+      const a = $('avisoCarga');
+      $('avisoCargaMsg').textContent = msg;
+      a.classList.remove('hidden');
+      $('avisoCargaTentar').onclick = () => carregar(forcar);
+    }
+
+    // Vendas de todos os meses + o que é calculado a partir delas (GESN, recorrente, status da proposta)
+    function prepararVendas() {
+      S.vendas = S.dados.meses.flatMap(m => m.vendas);
+      montarHierarquia(S.dados.hierarquia);
+      // Coluna calculada RECORRENTE (SMS + SaaS + Cloud + Serv. recorrente).
+      // Fica na venda como propriedade não enumerável: não vai para a edição nem para a planilha.
+      S.vendas.forEach(v => Object.defineProperty(v, 'recorrente', { value: recorrente(v), configurable: true }));
+      // Marcações de conferência (cor de PROPOSTA / OPORTUNIDADE na planilha, ver Marcacoes.js).
+      // v.marcas = { proposta: id, oportunidade: id } e v.marcacao = texto (filtro, ordenação, Excel).
+      // Não enumeráveis: não vão para a edição nem para a busca.
+      S.legenda = new Map((S.dados.legenda || []).map(i => [i.id, i]));
+      S.vendas.forEach(v => {
+        const m = Object.assign({}, v.marcas || {});
+        delete v.marcas;
+        Object.defineProperty(v, 'marcas', { value: m, writable: true, configurable: true });
+        Object.defineProperty(v, 'marcacao', { get() { return textoMarcas(this.marcas); }, configurable: true });
+        // Uma por coluna da planilha: o filtro de cada uma é independente
+        CAMPOS_MARCA.forEach(([c, , k]) => Object.defineProperty(v, k, {
+          get() { const i = S.legenda.get(this.marcas[c]); return i ? i.texto : ''; }, configurable: true
+        }));
+      });
+      // Grupo de status de cada proposta = o da 1ª linha dela que tem status preenchido
+      S.grupoProposta = new Map();
+      S.vendas.forEach(v => {
+        const k = chaveProposta(v);
+        if (!S.grupoProposta.has(k) && String(v.status || '').trim()) S.grupoProposta.set(k, grupoDe(v.status));
+      });
+      mostrarIdade();
+    }
+
     function receber(d) {
       S.dados = d;
-      S.vendas = d.meses.flatMap(m => m.vendas);
-      montarHierarquia(d.hierarquia);
+      S.versao = d.versao || 0;
+      prepararVendas();
       // Colunas da tabela: Mês (aba) + todas as colunas reconhecidas da planilha
       const cols = (d.colunas && d.colunas.length) ? d.colunas
         : Object.keys(S.vendas[0] || {}).filter(k => k !== 'mes' && k !== 'linha').map(k => ({ campo: k, titulo: k }));
@@ -598,14 +731,15 @@
         num: (d.camposNumericos || []).includes(c.campo),
         data: (d.camposData || []).includes(c.campo)
       })));
+      // Coluna fixa de marcações, antes do Mês (só se a planilha tem a LEGENDA)
+      // + uma coluna escondida por campo (Proposta / Oportunidade): filtro separado e colunas próprias no Excel
+      if (S.legenda.size) S.colunas.unshift({ k: 'marcacao', t: 'Marcações', fixa: true, semExcel: true },
+        ...CAMPOS_MARCA.map(([, t, k]) => ({ k, t: 'Marcação ' + t.toLowerCase(), oculta: true })));
+      // Coluna calculada RECORRENTE, logo depois do último dos campos que a compõem
+      const ultimoRec = Math.max(...S.dados.camposRecorrente.map(k => S.colunas.findIndex(c => c.k === k)));
+      S.colunas.splice(ultimoRec >= 0 ? ultimoRec + 1 : S.colunas.length, 0,
+        { k: 'recorrente', t: 'Recorrente', num: true, formula: true, calculada: true });
       montarMenuColunas();
-      // Grupo de status de cada proposta = o da 1ª linha dela que tem status preenchido
-      S.grupoProposta = new Map();
-      S.vendas.forEach(v => {
-        const k = chaveProposta(v);
-        if (!S.grupoProposta.has(k) && String(v.status || '').trim()) S.grupoProposta.set(k, grupoDe(v.status));
-      });
-      $('atualizado').textContent = `${int.format(qtdPropostas(S.vendas))} propostas · atualizado em ${new Date(d.atualizadoEm).toLocaleString('pt-BR')}`;
       montarFiltros();
       render();
       $('loading').classList.add('hidden');
@@ -726,15 +860,13 @@
       const anoTodo = filtradas({ semMes: true });   // para os cards e o gráfico mensal
       renderKpis(vendas);
       renderReceitas(vendas);
-      renderStatus(filtradas({ semStatus: true }));
       renderMeses(anoTodo);
       renderAcumulado(anoTodo);
       renderParados(filtradas({ semMes: true, semStatus: true }));   // a espera não depende do mês filtrado
-      renderConversao(filtradas({ semStatus: true }));
-      [['chEsn', 'esn', 'SaaStizado por ESN'], ['chSegmento', 'segmento', 'SaaStizado por segmento'], ['chGsn', 'gsn', 'SaaStizado por GSN']]
+      [['chEsn', 'esn', 'Recorrente por ESN'], ['chSegmento', 'segmento', 'Recorrente por segmento'], ['chGsn', 'gsn', 'Recorrente por GSN']]
         .forEach(([id, campo, titulo]) => {
-          const todos = agrupar(vendas, campo, v => v.saastizado);
-          ampliavel(id, { titulo, sub: 'Soma do SaaStizado (R$)', n: todos.length, config: () => configBarras(todos) },
+          const todos = agrupar(vendas, campo, recorrente);
+          ampliavel(id, { titulo, sub: 'Soma do Recorrente: SMS + SaaS + Cloud + Serv. recorrente (R$)', n: todos.length, config: () => configBarras(todos) },
             configBarras(todos.slice(0, LIMITE_GRAFICO)));
         });
       barras('chTipos', TIPOS.map(x => [x.t, soma(vendas, v => v[x.k] || 0)]), true, TIPOS.map(x => x.cor));
@@ -800,30 +932,11 @@
       }).join('');
     }
 
-    // ---------- Contratos por status ----------
-    function renderStatus(vendas) {
-      $('status').innerHTML = STATUS_GRUPOS.map(g => {
-        const qtd = qtdPropostas(vendas.filter(v => grupoDaLinha(v) === g.id));
-        const ativo = S.grupoStatus === g.id;
-        return `
-        <button data-g="${g.id}" aria-pressed="${ativo}" title="${esc(g.status.join(', '))}" class="text-left rounded-2xl border p-4 transition-colors
-          ${ativo ? 'border-blue-500 ring-2 ring-blue-200 bg-blue-50' : 'border-gray-200 bg-surface hover:border-blue-300'}
-          ${S.grupoStatus && !ativo ? 'opacity-50' : ''}">
-          <p class="text-sm font-semibold ${ativo ? 'text-blue-700' : 'text-gray-600'}">${g.titulo}</p>
-          <p class="mt-1 text-2xl font-extrabold tabular-nums">${int.format(qtd)}</p>
-        </button>`;
-      }).join('');
-      $('status').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-        S.grupoStatus = S.grupoStatus === b.dataset.g ? '' : b.dataset.g;
-        S.pag = 1; render();
-      }));
-    }
-
     // ---------- Propostas aguardando análise (há quanto tempo) ----------
     // Conta por proposta (não por linha), a partir da DATA CHEGADA mais antiga das linhas dela.
     const FAIXAS_ESPERA = [
-      { de: 0, ate: 7, t: 'Até 7 dias' },
-      { de: 8, ate: 15, t: '8 a 15 dias' },
+      { de: 0, ate: 2, t: 'Até 2 dias' },
+      { de: 3, ate: 15, t: '3 a 15 dias' },
       { de: 16, ate: 30, t: '16 a 30 dias', alerta: 'text-amber-700' },
       { de: 31, ate: Infinity, t: 'Mais de 30', alerta: 'text-red-700' }
     ];
@@ -930,66 +1043,6 @@
         },
         options: o
       });
-    }
-
-    // ---------- Conversão por ESN / segmento ----------
-    // Cada proposta conta uma vez, com o status dela (ver STATUS_PROPOSTA).
-    S.convPor = 'esn';
-    function renderConversao(base) {
-      const porProposta = new Map();
-      base.forEach(v => {
-        const k = chaveProposta(v);
-        if (!porProposta.has(k)) porProposta.set(k, { quem: String(v[S.convPor] || '').trim() || '(sem preenchimento)', g: grupoDaLinha(v) });
-      });
-      const grupos = new Map(), geral = { contrato: 0, andamento: 0, reprovado: 0 };
-      porProposta.forEach(({ quem, g }) => {
-        const tipo = g === 'contrato' ? 'contrato' : g === 'reprovado' ? 'reprovado' : 'andamento';
-        const t = grupos.get(quem) || { contrato: 0, andamento: 0, reprovado: 0 };
-        t[tipo]++; geral[tipo]++;
-        grupos.set(quem, t);
-      });
-      const todas = [...grupos.entries()].sort((a, b) => totalConv(b[1]) - totalConv(a[1]));
-
-      const n = totalConv(geral), decididas = geral.contrato + geral.reprovado;
-      $('convResumo').innerHTML = n
-        ? `<b class="text-gray-900">${pct.format(geral.contrato / n)}</b> das ${int.format(n)} propostas viraram contrato e ` +
-        `<b class="text-gray-900">${pct.format(geral.reprovado / n)}</b> foram reprovadas.` +
-        (decididas ? ` Entre as já decididas, ${pct.format(geral.contrato / decididas)} foram aprovadas.` : '')
-        : 'Nenhuma proposta com os filtros atuais.';
-      $('convPor').querySelectorAll('button').forEach(b => {
-        const ativo = b.dataset.por === S.convPor;
-        b.setAttribute('aria-pressed', ativo);
-        b.className = `px-3 py-1.5 rounded-md ${ativo ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`;
-      });
-
-      ampliavel('chConversao', {
-        titulo: `Conversão das propostas por ${S.convPor === 'esn' ? 'ESN' : 'segmento'}`,
-        sub: '% das propostas de cada um · ordenado pela quantidade de propostas',
-        n: todas.length, config: () => configConversao(todas)
-      }, configConversao(todas.slice(0, LIMITE_GRAFICO)));
-    }
-
-    const totalConv = t => t.contrato + t.andamento + t.reprovado;
-    /** Barras empilhadas em % (contrato / andamento / reprovada) para cada [nome, contagens]. */
-    function configConversao(linhas) {
-      const serie = (rotulo, chave, c) => ({
-        label: rotulo, backgroundColor: corFoco(c), hoverBackgroundColor: cor(c), borderRadius: 4, borderSkipped: false, maxBarThickness: 22,
-        data: linhas.map(([, t]) => totalConv(t) ? t[chave] / totalConv(t) * 100 : 0),
-        qtd: linhas.map(([, t]) => t[chave])
-      });
-      const o = opcoesBase(true, false);
-      o.scales.x.stacked = o.scales.y.stacked = true;
-      o.scales.x.max = 100;
-      o.scales.x.ticks.callback = v => v + '%';
-      o.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${c.parsed.x.toFixed(0)}% (${int.format(c.dataset.qtd[c.dataIndex])} propostas)`;
-      return {
-        type: 'bar',
-        data: {
-          labels: linhas.map(([q]) => q),
-          datasets: [serie('Contrato gerado', 'contrato', 'ok'), serie('Em andamento', 'andamento', 'meta'), serie('Reprovada', 'reprovado', 'perigo')]
-        },
-        options: o
-      };
     }
 
     function agrupar(vendas, campo, fn) {
@@ -1179,8 +1232,17 @@
       // Clique no nome ordena; o funil ao lado abre o filtro da coluna
       $('thead').innerHTML = cols.map(c => {
         const seta = S.sortK === c.k ? (S.sortDir > 0 ? ' ▲' : ' ▼') : '';
+        if (c.k === 'marcacao') {
+          // Um funil só (sempre visível): o filtro tem uma seção para Proposta e outra para Oportunidade
+          const on = CAMPOS_MARCA.some(x => S.filtrosCol[x[2]]);
+          return `<th data-k="marcacao" class="px-3 py-3 font-medium whitespace-nowrap sticky left-0 z-[1] bg-gray-50">
+            <span class="inline-flex items-center gap-1">${esc(c.t)}${seta}
+              <button type="button" data-filtro="marcacao" title="Filtrar marcações" aria-label="Filtrar marcações${on ? ' (filtro ativo)' : ''}"
+                class="flex rounded p-0.5 ${on ? 'text-blue-700 bg-blue-100' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-200'}">
+                <span class="material-symbols-outlined sm" aria-hidden="true">filter_alt</span></button></span></th>`;
+        }
         const ativo = !!S.filtrosCol[c.k];
-        return `<th data-k="${esc(c.k)}" class="group px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''}">
+        return `<th data-k="${esc(c.k)}" class="group px-4 py-3 font-medium whitespace-nowrap ${c.num ? 'text-right' : ''} ${c.fixa ? 'sticky left-0 z-[1] bg-gray-50' : ''}">
           <span class="inline-flex items-center gap-1">${esc(c.t)}${seta}
             <button type="button" data-filtro="${esc(c.k)}" aria-label="Filtrar ${esc(c.t)}${ativo ? ' (filtro ativo)' : ''}" title="Filtrar"
               class="flex rounded p-0.5 ${ativo ? 'text-blue-700 bg-blue-100' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-200 opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100'}">
@@ -1193,6 +1255,7 @@
       // data-i = posição em S.lista (usada no duplo clique para abrir a edição)
       $('tbody').innerHTML = lista.length ? lista.slice(ini, ini + porPag).map((v, i) => `
       <tr data-i="${ini + i}" class="hover:bg-blue-50/60 cursor-pointer" title="Duplo clique para editar">${cols.map(c => {
+        if (c.k === 'marcacao') return `<td class="sticky left-0 z-[1] bg-surface px-3 py-2 whitespace-nowrap">${celulaMarcas(v)}</td>`;
         let val = v[c.k];
         if (c.k === 'mes') val = NOMES_MES[val] || val;
         const txt = c.num ? brl2.format(val || 0) : c.data ? esc(fmtData(val)) : esc(val);
@@ -1238,7 +1301,7 @@
       else arr.sort((a, b) => (a.ch === '') - (b.ch === '') || a.t.localeCompare(b.t, 'pt-BR'));
       return arr;
     }
-    const rotuloValor = (k, x) => x.ch === '' ? '(vazio)' : k === 'mes' ? (NOMES_MES[x.t] || x.t) : x.t;
+    const rotuloValor = (k, x) => x.ch === '' ? (/^marca(Proposta|Oportunidade)$/.test(k) ? '(sem marcação)' : '(vazio)') : k === 'mes' ? (NOMES_MES[x.t] || x.t) : x.t;
 
     function tipoFiltro(c) {
       if (c.num) return 'num';
@@ -1327,10 +1390,18 @@
 
     function renderChipsFiltro() {
       const ks = Object.keys(S.filtrosCol), box = $('chipsFiltro');
-      box.classList.toggle('hidden', !ks.length);
-      box.classList.toggle('flex', !!ks.length);
-      if (!ks.length) { box.innerHTML = ''; return; }
-      box.innerHTML = `<span class="text-xs font-semibold text-gray-600">Filtros da tabela</span>` +
+      const grupo = S.grupoStatus && STATUS_GRUPOS.find(g => g.id === S.grupoStatus);
+      const tem = ks.length || grupo;
+      box.classList.toggle('hidden', !tem);
+      box.classList.toggle('flex', !!tem);
+      if (!tem) { box.innerHTML = ''; return; }
+      // Grupo de status (vem do "Ver todas na tabela" de Aguardando análise): filtra o painel todo
+      const chipGrupo = grupo ? `<span class="inline-flex max-w-full items-center gap-1 rounded-full bg-amber-50 py-0.5 pl-3 pr-1 text-xs font-semibold text-amber-800">
+            <span class="truncate">Status: ${esc(grupo.titulo)}</span>
+            <button type="button" data-chip-grupo aria-label="Remover filtro de status: ${esc(grupo.titulo)}" class="flex rounded-full p-0.5 hover:bg-gray-100">${icn('close')}</button>
+          </span>` : '';
+      if (!ks.length) { box.innerHTML = `<span class="text-xs font-semibold text-gray-600">Filtro</span>` + chipGrupo; return; }
+      box.innerHTML = `<span class="text-xs font-semibold text-gray-600">Filtros da tabela</span>` + chipGrupo +
         ks.map(k => {
           const txt = textoEtiqueta(k, S.filtrosCol[k]);
           return `<span class="inline-flex max-w-full items-center gap-1 rounded-full bg-blue-50 py-0.5 pl-3 pr-1 text-xs font-semibold text-blue-700">
@@ -1378,7 +1449,32 @@
           ${comAplicar ? '<button type="button" data-pf="aplicar" class="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-forte">Aplicar</button>' : ''}
         </div>`;
 
-      if (tipo === 'lista') {
+      if (k === 'marcacao') {
+        // Um filtro só, com uma seção por coluna da planilha (Proposta / Oportunidade).
+        // Cada seção grava o filtro da sua coluna escondida (marcaProposta / marcaOportunidade):
+        // dentro da seção vale qualquer opção marcada; entre as seções, as duas condições.
+        p.innerHTML = topo + CAMPOS_MARCA.map(([, t, kc]) => {
+          const f = S.filtrosCol[kc], fora = f && f.tipo === 'lista' ? f.excluidos : new Set();
+          return `<div class="mb-3 last:mb-0">
+            <div class="mb-1 flex items-baseline justify-between gap-2">
+              <p class="text-xs font-bold uppercase tracking-wide text-gray-600">${t}</p>
+              <span class="flex gap-3 text-xs font-semibold">
+                <button type="button" data-pf="todos" data-grupo="${kc}" class="text-blue-700 hover:underline">Todos</button>
+                <button type="button" data-pf="nenhum" data-grupo="${kc}" class="text-blue-700 hover:underline">Nenhum</button>
+              </span>
+            </div>
+            <ul data-grupo="${kc}" class="-mx-1">${valoresColuna(kc).map(x => {
+              const item = [...S.legenda.values()].find(i => i.texto === x.t);
+              const cor = x.ch === '' ? 'background:transparent' : `background:${corSegura(item && item.cor)}`;
+              return `<li><label class="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-sm hover:bg-gray-50">
+                <input type="checkbox" value="${esc(x.ch)}" data-rotulo="${esc(rotuloValor(kc, x))}" ${fora.has(x.ch) ? '' : 'checked'} class="rounded border-gray-300">
+                <span class="h-3.5 w-3.5 shrink-0 rounded border border-black/10" style="${cor}"></span>
+                <span class="flex-1 ${x.ch === '' ? 'italic text-gray-500' : ''} ${item && item.negrito ? 'font-bold' : ''}">${esc(rotuloValor(kc, x))}</span>
+                <span class="text-xs tabular-nums text-gray-500">${int.format(x.n)}</span>
+              </label></li>`;
+            }).join('')}</ul></div>`;
+        }).join('') + rodape(false);
+      } else if (tipo === 'lista') {
         const valores = valoresColuna(k);
         const fora = atual && atual.tipo === 'lista' ? atual.excluidos : new Set();
         p.innerHTML = topo + `
@@ -1418,7 +1514,15 @@
 
     /** Lista: lê as caixas e aplica na hora (desmarcadas = escondidas). */
     function aplicarLista() {
+      if (S.popFiltro.k === 'marcacao') {
+        $('popFiltro').querySelectorAll('ul[data-grupo]').forEach(ul => aplicarCaixas(ul.dataset.grupo, [...ul.querySelectorAll('input[type="checkbox"]')]));
+        return;
+      }
       const { k } = S.popFiltro, caixas = [...$('popFiltro').querySelectorAll('input[type="checkbox"]')];
+      aplicarCaixas(k, caixas);
+    }
+
+    function aplicarCaixas(k, caixas) {
       const desmarcadas = caixas.filter(x => !x.checked);
       if (!desmarcadas.length) return aplicarFiltro(k, null);
       aplicarFiltro(k, {
@@ -1444,23 +1548,129 @@
     }
 
     // ---------- Colunas visíveis ----------
+    // Colunas fixas (Marcações) aparecem sempre, antes das escolhidas no menu
     function colunasVisiveis() {
-      const v = S.colunas.filter(c => S.colVisiveis.has(c.k));
-      return v.length ? v : S.colunas.slice(0, 1);
+      const fixas = S.colunas.filter(c => c.fixa);
+      const livres = S.colunas.filter(c => !c.fixa && !c.oculta);
+      const v = livres.filter(c => S.colVisiveis.has(c.k));
+      return fixas.concat(v.length ? v : livres.slice(0, 1));
     }
+
+    // ================= Marcações de conferência (PROPOSTA / OPORTUNIDADE) =================
+    // [campo na planilha, rótulo, coluna escondida usada no filtro/Excel]
+    const CAMPOS_MARCA = [['proposta', 'Proposta', 'marcaProposta'], ['oportunidade', 'Oportunidade', 'marcaOportunidade']];
+    const corSegura = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#e5e7eb';
+
+    function textoMarcas(m) {
+      return CAMPOS_MARCA.filter(([c]) => m && S.legenda.get(m[c]))
+        .map(([c, t]) => `${t}: ${S.legenda.get(m[c]).texto}`).join(' · ');
+    }
+
+    /** Célula da coluna Marcações: um selo com a cor da legenda por marcação, ou "+ marcar". */
+    function celulaMarcas(v) {
+      const selos = CAMPOS_MARCA.filter(([c]) => S.legenda.get(v.marcas[c])).map(([c, t]) => {
+        const i = S.legenda.get(v.marcas[c]);
+        return `<button type="button" data-marca="${c}" title="${esc(t + ': ' + i.texto)} · clique para mudar"
+          aria-label="${esc(t + ': ' + i.texto)}. Mudar marcação"
+          class="rounded-full border border-black/10 px-2 py-0.5 text-xs ${i.negrito ? 'font-bold' : 'font-medium'}"
+          style="background:${corSegura(i.cor)};color:#1f2937">${c === 'proposta' ? 'Proposta' : 'Oport.'}</button>`;
+      });
+      return selos.length ? `<div class="flex gap-1">${selos.join('')}</div>`
+        : `<button type="button" data-marca="" aria-label="Marcar conferência desta venda"
+            class="rounded-full px-2 py-0.5 text-xs font-medium text-gray-400 hover:text-blue-700 hover:bg-blue-50">+ marcar</button>`;
+    }
+
+    // Menu de escolha (aberto ao clicar num selo ou no "+ marcar")
+    const popMarca = document.createElement('div');
+    popMarca.id = 'popMarca';
+    popMarca.hidden = true;
+    popMarca.setAttribute('role', 'dialog');
+    popMarca.setAttribute('aria-label', 'Marcação de conferência');
+    popMarca.className = 'fixed z-50 w-80 max-w-[calc(100vw-1rem)] max-h-[70vh] overflow-y-auto rounded-2xl border border-gray-200 bg-surface p-3 shadow-lg';
+    document.body.appendChild(popMarca);
+    let marcaAberta = null;   // { v, botao }
+
+    function abrirMarca(v, botao) {
+      marcaAberta = { v, botao };
+      const temCol = c => S.colunas.some(x => x.k === c);
+      popMarca.innerHTML = CAMPOS_MARCA.filter(([c]) => temCol(c)).map(([c, t]) => {
+        const itens = [...S.legenda.values()].filter(i => i.campo === c);
+        if (!itens.length) return '';
+        const atual = v.marcas[c] || '';
+        const opcao = (id, rotulo, estilo, negrito) => `
+          <button type="button" data-escolha="${c}|${id}" aria-pressed="${atual === id}"
+            class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-gray-100 ${atual === id ? 'bg-blue-50' : ''}">
+            <span class="h-4 w-4 shrink-0 rounded border border-black/10" style="${estilo}"></span>
+            <span class="flex-1 ${negrito ? 'font-bold' : ''}">${esc(rotulo)}</span>
+            ${atual === id ? icn('check') : ''}
+          </button>`;
+        return `<div class="mb-2 last:mb-0">
+          <p class="px-2 pb-1 text-xs font-semibold text-gray-500">${t}${v[c] ? ` · <span class="font-normal">${esc(v[c])}</span>` : ''}</p>
+          ${itens.map(i => opcao(i.id, i.texto, `background:${corSegura(i.cor)}`, i.negrito)).join('')}
+          ${opcao('', 'Sem marcação', 'background:transparent', false)}
+        </div>`;
+      }).join('') || '<p class="p-2 text-sm text-gray-500">A planilha não tem as colunas PROPOSTA/OPORTUNIDADE.</p>';
+      popMarca.hidden = false;
+      const r = botao.getBoundingClientRect(), w = popMarca.offsetWidth, h = popMarca.offsetHeight;
+      popMarca.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+      popMarca.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+      const foco = popMarca.querySelector('[aria-pressed="true"]') || popMarca.querySelector('button');
+      if (foco) foco.focus();
+    }
+
+    function fecharMarca(focarBotao) {
+      if (popMarca.hidden) return;
+      popMarca.hidden = true;
+      const b = marcaAberta && marcaAberta.botao;
+      marcaAberta = null;
+      if (focarBotao && b && b.isConnected) b.focus();
+    }
+
+    /** Muda a marcação: aparece na hora; o servidor pinta a célula. Se falhar, volta como estava. */
+    function marcar(v, campo, id) {
+      const antes = v.marcas[campo] || '';
+      if (antes === id) return;
+      if (id) v.marcas[campo] = id; else delete v.marcas[campo];
+      renderTabela(filtradas());
+      const pronto = ocupado('Salvando marcação…');
+      google.script.run
+        .withSuccessHandler(res => { pronto(); aplicarMeses(res && res.meses, res && res.versao); })
+        .withFailureHandler(err => {
+          pronto();
+          if (antes) v.marcas[campo] = antes; else delete v.marcas[campo];
+          renderTabela(filtradas());
+          (window.toast || alert)('Marcação não gravada: ' + (err.message || err), false);
+        })
+        .marcarVenda(v.mes, v.linha, campo, id, v[campo] ?? '');
+    }
+
+    popMarca.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('[data-escolha]');
+      if (!b || !marcaAberta) return;
+      const [campo, id] = b.dataset.escolha.split('|');
+      const v = marcaAberta.v;
+      fecharMarca(false);
+      marcar(v, campo, id);
+    });
+    document.addEventListener('click', () => fecharMarca(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !popMarca.hidden) { e.stopPropagation(); fecharMarca(true); } }, true);
+    addEventListener('resize', () => fecharMarca(false));
+    addEventListener('scroll', () => fecharMarca(false), true);
 
     function salvarColunas() {
       try { localStorage.setItem('dashboard.colunas', JSON.stringify([...S.colVisiveis])); } catch (e) { }
     }
 
     function montarMenuColunas() {
-      $('listaColunas').innerHTML = S.colunas.map(c => `
+      $('listaColunas').innerHTML = S.colunas.filter(c => !c.fixa && !c.oculta).map(c => `
       <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 text-sm text-gray-700 cursor-pointer">
         <input type="checkbox" data-col="${esc(c.k)}" ${S.colVisiveis.has(c.k) ? 'checked' : ''} class="rounded border-gray-300">
         <span class="truncate" title="${esc(c.t)}">${esc(c.t)}</span>
       </label>`).join('');
-      const vis = S.colunas.filter(c => S.colVisiveis.has(c.k)).length;
-      $('btnColunasTxt').textContent = `Colunas (${vis}/${S.colunas.length})`;
+      const escolhiveis = S.colunas.filter(c => !c.fixa && !c.oculta);
+      const vis = escolhiveis.filter(c => S.colVisiveis.has(c.k)).length;
+      $('btnColunasTxt').textContent = `Colunas (${vis}/${escolhiveis.length})`;
     }
 
     function menuColunasAberto(abrir) {
@@ -1483,7 +1693,7 @@
         const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
         return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5 : (s || '');
       };
-      const COLUNAS = S.colunas;
+      const COLUNAS = S.colunas.filter(c => !c.semExcel);   // marcações saem nas colunas separadas
       const linhas = [COLUNAS.map(c => c.t)].concat((S.lista || []).map(v => COLUNAS.map(c =>
         c.num ? Number(v[c.k]) || 0 : c.data ? serialExcel(v[c.k]) : String(v[c.k] ?? ''))));
 
@@ -1557,10 +1767,14 @@
       if (!b || !S.popFiltro) return;
       const acao = b.dataset.pf, p = $('popFiltro');
       if (acao === 'fechar') fecharFiltro(true);
-      else if (acao === 'limpar') { aplicarFiltro(S.popFiltro.k, null); fecharFiltro(true); }
+      else if (acao === 'limpar') {
+        (S.popFiltro.k === 'marcacao' ? CAMPOS_MARCA.map(x => x[2]) : [S.popFiltro.k]).forEach(k => aplicarFiltro(k, null));
+        fecharFiltro(true);
+      }
       else if (acao === 'aplicar') aplicarExpr();
       else if (acao === 'todos' || acao === 'nenhum') {      // só os itens visíveis na busca
-        p.querySelectorAll('li:not([hidden]) input[type="checkbox"]').forEach(x => { x.checked = acao === 'todos'; });
+        const escopo = b.dataset.grupo ? p.querySelector(`ul[data-grupo="${b.dataset.grupo}"]`) : p;   // seção das marcações
+        escopo.querySelectorAll('li:not([hidden]) input[type="checkbox"]').forEach(x => { x.checked = acao === 'todos'; });
         aplicarLista();
       }
     });
@@ -1586,6 +1800,7 @@
 
     // Etiquetas: clicar no texto reabre o filtro; o X remove
     $('chipsFiltro').addEventListener('click', e => {
+      if (e.target.closest('[data-chip-grupo]')) { S.grupoStatus = ''; S.pag = 1; render(); return; }
       const rem = e.target.closest('[data-chip-remover]');
       if (rem) {
         const k = rem.dataset.chipRemover;
@@ -1594,14 +1809,11 @@
         return;
       }
       const abr = e.target.closest('[data-chip-abrir]');
-      if (abr) { e.stopPropagation(); abrirFiltro(abr.dataset.chipAbrir, abr); }
-    });
-
-    $('convPor').addEventListener('click', e => {
-      const b = e.target.closest('button[data-por]');
-      if (!b || b.dataset.por === S.convPor) return;
-      S.convPor = b.dataset.por;
-      renderConversao(filtradas({ semStatus: true }));
+      if (abr) {
+        e.stopPropagation();
+        const k = abr.dataset.chipAbrir;
+        abrirFiltro(CAMPOS_MARCA.some(x => x[2] === k) ? 'marcacao' : k, abr);
+      }
     });
 
     // ================= Tema claro / escuro =================
@@ -1626,7 +1838,19 @@
     aplicarTema(temaAtual(), false);
 
     // Duplo clique numa linha: abre o modal de venda em modo edição (Formulario.html)
+    // Clique no selo de marcação (ou "+ marcar"): abre o menu de escolha
+    $('tbody').addEventListener('click', e => {
+      const b = e.target.closest('[data-marca]');
+      if (!b) return;
+      e.stopPropagation();
+      const tr = b.closest('tr[data-i]'), v = tr && S.lista[Number(tr.dataset.i)];
+      if (!v) return;
+      if (!popMarca.hidden && marcaAberta && marcaAberta.botao === b) return fecharMarca(false);
+      abrirMarca(v, b);
+    });
+
     $('tbody').addEventListener('dblclick', e => {
+      if (e.target.closest('[data-marca]')) return;   // duplo clique no selo não abre a edição
       const tr = e.target.closest('tr[data-i]');
       const v = tr && S.lista[Number(tr.dataset.i)];
       if (!v) return;

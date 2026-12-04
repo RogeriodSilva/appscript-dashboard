@@ -33,7 +33,13 @@ const CONFIG = {
   CAMPOS_RECORRENTE: ['sms', 'saas', 'cloud', 'servRecorrente'],
   ABA_MODELO: 'JAN',               // aba usada como modelo de colunas no formulário/importação
   DIVISOR_CDU: 21.82,              // SAASTIZADO = CDU / 21,82 + RECORRENTE
-  CACHE_SEGUNDOS: 60               // 0 desativa o cache
+  // Cache dos dados (parecido com o "revalidate" do Next.js):
+  // - o cache guarda os dados por até CACHE_SEGUNDOS (máx. 21600 = 6 h, limite do Google). 0 desativa.
+  // - quem abre o painel recebe o cache na hora; se ele tiver mais de FRESCO_SEGUNDOS,
+  //   o painel busca a versão nova em segundo plano e troca os números sem bloquear a tela.
+  // - toda gravação feita pelo painel apaga o cache, e a recarga seguinte já monta o novo.
+  CACHE_SEGUNDOS: 21600,
+  FRESCO_SEGUNDOS: 120
 };
 
 /**
@@ -104,25 +110,242 @@ function include(nome) {
   return HtmlService.createHtmlOutputFromFile(nome).getContent();
 }
 
+// ------------------------------------------------------------------ Cache em pedaços
+// O CacheService aceita no máximo 100 KB por item e os dados passam de 1 MB: o JSON é dividido
+// em pedaços. Cada mês fica separado ("blocos" JAN..DEZ, mais o bloco "base" com listas,
+// hierarquia e colunas), para que salvar uma venda só regrave o mês dela.
+// O índice ('dashboard_vendas') diz, para cada bloco, a versão e quantos pedaços tem; os pedaços
+// têm a versão no nome, então nunca se misturam pedaços de duas versões.
+
+const CHAVE_CACHE_ = 'dashboard_vendas';
+const PEDACO_CACHE_ = 30000;   // caracteres: até 3 bytes cada em UTF-8 = 90 KB, abaixo do limite
+
+/** Apaga o cache e avisa os painéis abertos para recarregar tudo (menu "Limpar cache", listas, hierarquia). */
 function limparCache() {
-  CacheService.getScriptCache().remove('dashboard_vendas');
+  removerCache_();
+  marcarMudanca_({ tudo: true });
+}
+
+function removerCache_() {
+  CacheService.getScriptCache().remove(CHAVE_CACHE_);   // sem índice, os pedaços são ignorados e expiram
+}
+
+const chavesBloco_ = (nome, b) => Array.from({ length: b.n }, (_, i) => `${CHAVE_CACHE_}_${nome}_${b.id}_${i}`);
+
+/** Blocos do cache por nome ('base', 'JAN'...): { nome: objeto }. Bloco ausente/incompleto fica de fora. */
+function lerBlocosCache_(nomes) {
+  const cache = CacheService.getScriptCache();
+  const indice = cache.get(CHAVE_CACHE_);
+  if (!indice) return {};
+  const blocos = JSON.parse(indice).blocos || {};
+  const pedidos = nomes.filter(n => blocos[n]);
+  const chaves = [].concat.apply([], pedidos.map(n => chavesBloco_(n, blocos[n])));
+  const partes = chaves.length ? cache.getAll(chaves) : {};
+  const out = {};
+  pedidos.forEach(n => {
+    const ks = chavesBloco_(n, blocos[n]);
+    if (ks.every(k => partes[k] !== undefined)) out[n] = JSON.parse(ks.map(k => partes[k]).join(''));
+  });
+  return out;
+}
+
+function lerCache_() {
+  const nomes = ['base'].concat(CONFIG.ABAS_MESES);
+  const b = lerBlocosCache_(nomes);
+  if (nomes.some(n => !b[n])) return null;   // o Google pode ter descartado algum pedaço
+  const resultado = b.base;
+  resultado.meses = CONFIG.ABAS_MESES.map(aba => b[aba]);
+  return resultado;
+}
+
+/** Divide o objeto em pedaços { chave: texto } e devolve a entrada do índice { id, n }. */
+function pedacos_(nome, obj, destino) {
+  const json = JSON.stringify(obj);
+  const b = { id: Utilities.getUuid().slice(0, 8), n: Math.max(1, Math.ceil(json.length / PEDACO_CACHE_)) };
+  chavesBloco_(nome, b).forEach((k, i) => (destino[k] = json.slice(i * PEDACO_CACHE_, (i + 1) * PEDACO_CACHE_)));
+  return b;
+}
+
+function salvarCache_(resultado) {
+  const cache = CacheService.getScriptCache();
+  const partes = {}, blocos = {};
+  const base = Object.assign({}, resultado);
+  delete base.meses;
+  blocos.base = pedacos_('base', base, partes);
+  resultado.meses.forEach(m => (blocos[m.aba] = pedacos_(m.aba, m, partes)));
+  try {
+    cache.putAll(partes, CONFIG.CACHE_SEGUNDOS);
+    cache.put(CHAVE_CACHE_, JSON.stringify({ blocos: blocos }), CONFIG.CACHE_SEGUNDOS);   // índice por último
+  } catch (e) {
+    console.warn('Não foi possível guardar o cache: ' + e.message);   // o painel funciona sem cache
+  }
+}
+
+/**
+ * Troca no cache só os meses informados (relidos da planilha).
+ * Sem cache, não faz nada (a próxima leitura monta tudo). Se der erro, apaga o cache.
+ */
+function atualizarMesesNoCache_(meses) {
+  if (!(CONFIG.CACHE_SEGUNDOS > 0) || !meses.length) return;
+  try {
+    const cache = CacheService.getScriptCache();
+    const indice = cache.get(CHAVE_CACHE_);
+    if (!indice) return;
+    const blocos = JSON.parse(indice).blocos;
+    if (!blocos || !blocos.base) return removerCache_();
+    const partes = {};
+    meses.forEach(m => (blocos[m.aba] = pedacos_(m.aba, m, partes)));
+    cache.putAll(partes, CONFIG.CACHE_SEGUNDOS);
+    cache.put(CHAVE_CACHE_, JSON.stringify({ blocos: blocos }), CONFIG.CACHE_SEGUNDOS);
+  } catch (e) {
+    console.warn('Não foi possível atualizar o cache: ' + e.message);
+    removerCache_();
+  }
+}
+
+function lerMesPlanilha_(ss, aba) {
+  const i = CONFIG.ABAS_MESES.indexOf(aba), sh = ss.getSheetByName(aba);
+  return sh ? lerMes_(sh, aba, i) : { aba: aba, ordem: i, existe: false, meta: 0, recorrentePlanilha: 0, vendas: [] };
+}
+
+/**
+ * Depois que o painel grava (venda, edição, importação, meta): relê só essas abas, atualiza o cache
+ * e registra a mudança para os outros painéis abertos. Devolve { meses, versao }.
+ */
+function relerMeses_(ss, abas) {
+  SpreadsheetApp.flush();
+  const meses = abas.map(aba => lerMesPlanilha_(ss, aba));
+  atualizarMesesNoCache_(meses);
+  return { meses: meses, versao: marcarMudanca_({ meses: abas, relidos: abas }) };
+}
+
+// ------------------------------------------------------------------ Novidades entre painéis
+// O Apps Script não consegue avisar os navegadores. Então cada gravação aumenta um número de
+// versão (guardado nas propriedades do script) e anota quais meses mudaram nela; os painéis abertos
+// perguntam de tempos em tempos (getNovidades) e buscam só esses meses (getMeses).
+// Edições feitas à mão na planilha (onEdit) marcam o mês como "sujo": o cache dele está velho e
+// o próximo que pedir esse mês relê a aba.
+
+const CHAVE_ESTADO_ = 'dashboard_estado';
+
+/** Trava curta para ler/gravar o estado. Se não der (ex.: no gatilho simples), segue sem trava. */
+function travarEstado_() {
+  try {
+    const lock = LockService.getScriptLock();
+    return lock.tryLock(5000) ? lock : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function lerEstado_() {
+  const s = PropertiesService.getScriptProperties().getProperty(CHAVE_ESTADO_);
+  const e = s ? JSON.parse(s) : {};
+  return { v: e.v || 0, meses: e.meses || {}, tudo: e.tudo || 0, sujos: e.sujos || [] };
+}
+
+/**
+ * o.meses: abas que mudaram · o.sujos: abas cujo cache ficou velho (editadas à mão)
+ * o.relidos: abas que acabaram de ser relidas (deixam de estar sujas) · o.tudo: recarregar tudo.
+ * Devolve a nova versão.
+ */
+function marcarMudanca_(o) {
+  const lock = travarEstado_();
+  try {
+    const e = lerEstado_();
+    e.v++;
+    (o.meses || []).forEach(a => (e.meses[a] = e.v));
+    if (o.relidos) e.sujos = e.sujos.filter(a => o.relidos.indexOf(a) < 0);
+    (o.sujos || []).forEach(a => { if (e.sujos.indexOf(a) < 0) e.sujos.push(a); });
+    if (o.tudo) e.tudo = e.v;
+    PropertiesService.getScriptProperties().setProperty(CHAVE_ESTADO_, JSON.stringify(e));
+    return e.v;
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/** Tira abas da lista de "sujas" (já foram relidas), sem mudar a versão. */
+function limparSujos_(abas) {
+  if (!abas.length) return;
+  const lock = travarEstado_();
+  try {
+    const e = lerEstado_();
+    const antes = e.sujos.length;
+    e.sujos = e.sujos.filter(a => abas.indexOf(a) < 0);
+    if (e.sujos.length !== antes) PropertiesService.getScriptProperties().setProperty(CHAVE_ESTADO_, JSON.stringify(e));
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/** Chamado pelo painel a cada ~25 s: { versao, tudo } ou { versao, meses: ['MAR', ...] }. Não lê a planilha. */
+function getNovidades(versao) {
+  const e = lerEstado_();
+  versao = Number(versao) || 0;
+  if (e.tudo > versao || versao > e.v) return { versao: e.v, tudo: true };   // versao > e.v: estado foi apagado
+  return { versao: e.v, meses: Object.keys(e.meses).filter(a => e.meses[a] > versao) };
+}
+
+/** Meses pedidos pelo painel (do cache; os "sujos" ou ausentes são relidos da planilha). */
+function getMeses(abas) {
+  abas = (abas || []).map(a => String(a).trim().toUpperCase()).filter(a => CONFIG.ABAS_MESES.indexOf(a) >= 0);
+  const sujos = lerEstado_().sujos;
+  const doCache = CONFIG.CACHE_SEGUNDOS > 0 ? lerBlocosCache_(abas.filter(a => sujos.indexOf(a) < 0)) : {};
+  const faltam = abas.filter(a => !doCache[a]);
+  if (faltam.length) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const lidos = faltam.map(aba => lerMesPlanilha_(ss, aba));
+    atualizarMesesNoCache_(lidos);
+    limparSujos_(faltam);
+    lidos.forEach(m => (doCache[m.aba] = m));
+  }
+  return abas.map(a => doCache[a]);
+}
+
+/**
+ * Gatilho simples: alguém editou a planilha à mão. Mês -> marca como sujo (os painéis buscam só ele).
+ * LISTA ou HIERARQUIA -> os painéis recarregam tudo. Edições feitas por script/importação não disparam.
+ */
+function onEdit(e) {
+  try {
+    const aba = normalizar_(e && e.range ? e.range.getSheet().getName() : '');
+    if (CONFIG.ABAS_MESES.indexOf(aba) >= 0) marcarMudanca_({ meses: [aba], sujos: [aba] });
+    else if (aba === normalizar_(CONFIG.ABA_LISTA) || CONFIG.ABAS_HIERARQUIA.indexOf(aba) >= 0) limparCache();
+  } catch (err) {
+    console.warn('onEdit: ' + err.message);
+  }
 }
 
 // ------------------------------------------------------------------ Dados
 
-/** Chamado pelo front-end. forcar = true ignora o cache. */
+/**
+ * Chamado pelo front-end. forcar = true lê a planilha (e renova o cache).
+ * Devolve doCache: true quando veio do cache, frescoSegundos para o painel decidir se revalida,
+ * e versao (das novidades) dos dados entregues.
+ */
 function getDashboardData(forcar) {
-  const cache = CacheService.getScriptCache();
+  const estado = lerEstado_();   // antes de ler os dados: mudança no meio do caminho é pega na próxima consulta
   if (CONFIG.CACHE_SEGUNDOS > 0 && !forcar) {
-    const c = cache.get('dashboard_vendas');
-    if (c) return JSON.parse(c);
+    let c = null;
+    try { c = lerCache_(); } catch (e) { c = null; }
+    if (c) {
+      // Meses editados à mão desde que o cache foi montado: relê só eles
+      const sujos = estado.sujos.filter(a => CONFIG.ABAS_MESES.indexOf(a) >= 0);
+      if (sujos.length) {
+        const ss = SpreadsheetApp.getActiveSpreadsheet();
+        const lidos = sujos.map(aba => lerMesPlanilha_(ss, aba));
+        lidos.forEach(m => (c.meses[m.ordem] = m));
+        atualizarMesesNoCache_(lidos);
+        limparSujos_(sujos);
+      }
+      c.doCache = true; c.frescoSegundos = CONFIG.FRESCO_SEGUNDOS; c.versao = estado.v;
+      return c;
+    }
   }
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const meses = CONFIG.ABAS_MESES.map((aba, i) => {
-    const sh = ss.getSheetByName(aba);
-    return sh ? lerMes_(sh, aba, i) : { aba: aba, ordem: i, existe: false, meta: 0, recorrentePlanilha: 0, vendas: [] };
-  });
+  const meses = CONFIG.ABAS_MESES.map(aba => lerMesPlanilha_(ss, aba));
 
   let colunas = [];
   try { colunas = colunasModelo_(ss); } catch (e) { /* sem aba de mês: tabela usa só o que vier nas vendas */ }
@@ -136,13 +359,15 @@ function getDashboardData(forcar) {
     meses: meses,
     listas: lerListas_(ss),
     hierarquia: lerHierarquia_(ss),
+    legenda: (() => { try { return lerLegenda_(ss); } catch (e) { return []; } })(),   // marcações de PROPOSTA / OPORTUNIDADE (aba com LEGENDA)
     atualizadoEm: new Date().toISOString()
   };
 
-  if (CONFIG.CACHE_SEGUNDOS > 0) {
-    const json = JSON.stringify(resultado);
-    if (json.length < 95000) cache.put('dashboard_vendas', json, CONFIG.CACHE_SEGUNDOS);
-  }
+  if (CONFIG.CACHE_SEGUNDOS > 0) salvarCache_(resultado);
+  limparSujos_(estado.sujos);
+  resultado.doCache = false;
+  resultado.frescoSegundos = CONFIG.FRESCO_SEGUNDOS;
+  resultado.versao = estado.v;
   return resultado;
 }
 
@@ -166,6 +391,9 @@ function lerMes_(sheet, aba, ordem) {
     // Só conta como venda se tiver identificação
     if (v.razaoSocial || v.proposta || v.codCliente || v.oportunidade) vendas.push(v);
   }
+
+  // Marcações de conferência (cor/negrito de PROPOSTA e OPORTUNIDADE, ver Marcacoes.js)
+  try { marcasDoMes_(sheet, cab, fim, vendas); } catch (e) { console.warn('Marcações: ' + e.message); }
 
   // 3) META / Recorrente do bloco abaixo da tabela (aceita o rótulo "Realizado" ou "Recorrente")
   const meta = valorAoLado_(values, fim, 'META');
@@ -395,12 +623,13 @@ function garantirLinhas_(sh, info, qtd) {
  * Escreve {indiceColuna: valor} em uma linha, agrupando colunas vizinhas em uma
  * única chamada setValues e nunca sobrescrevendo células que têm fórmula.
  */
-function escreverBlocos_(sh, linha, porColuna, formulasLinha) {
+function escreverBlocos_(sh, linha, porColuna, formulasLinha, cabecalho) {
   const largura = sh.getLastColumn();
   const formulas = formulasLinha || sh.getRange(linha, 1, 1, largura).getFormulas()[0];
   const cols = Object.keys(porColuna).map(Number)
     .filter(c => c < largura && !formulas[c])
     .sort((a, b) => a - b);
+  ajustarAoMenu_(sh, linha, porColuna, cols, cabecalho);
 
   let i = 0;
   while (i < cols.length) {
@@ -410,4 +639,65 @@ function escreverBlocos_(sh, linha, porColuna, formulasLinha) {
     sh.getRange(linha, cols[i] + 1, 1, bloco.length).setValues([bloco]);
     i = j + 1;
   }
+}
+
+/**
+ * Linha nova (vazia): grava tudo numa chamada só, do 1º ao último campo preenchido.
+ * As fórmulas da linha são reescritas iguais; células sem campo ficam como estão.
+ * Se no meio houver célula com valor e sem fórmula (ex.: resultado de ARRAYFORMULA de outra
+ * célula), escrever por cima quebraria a planilha: aí grava em blocos, como na edição.
+ */
+function escreverLinhaNova_(sh, linha, porColuna, largura, cabecalho) {
+  const cols = Object.keys(porColuna).map(Number).filter(c => c < largura).sort((a, b) => a - b);
+  if (!cols.length) return;
+  const ini = cols[0], fim = cols[cols.length - 1];
+  const rng = sh.getRange(linha, ini + 1, 1, fim - ini + 1);
+  const atuais = rng.getValues()[0], formulas = rng.getFormulas()[0];
+  const ocupada = atuais.some((v, i) => !formulas[i] && !((ini + i) in porColuna) && v !== '' && v !== null);
+  if (ocupada) {
+    const todas = new Array(largura).fill('');
+    formulas.forEach((f, i) => (todas[ini + i] = f));
+    return escreverBlocos_(sh, linha, porColuna, todas, cabecalho);
+  }
+  ajustarAoMenu_(sh, linha, porColuna, cols.filter(c => !formulas[c - ini]), cabecalho);
+  rng.setValues([atuais.map((v, i) => formulas[i] || ((ini + i) in porColuna ? porColuna[ini + i] : v))]);
+}
+
+/**
+ * Células com menu suspenso (validação "lista de itens" ou "lista de um intervalo"): troca o texto
+ * pelo item do menu escrito exatamente igual. O dashboard tira espaços das listas ("BASE " vira
+ * "BASE") e a validação da planilha compara o texto exato. Se o valor não está no menu e a
+ * célula rejeita valores fora dele, avisa com o nome da coluna e as opções.
+ */
+const MEMO_MENU_ = {};
+function ajustarAoMenu_(sh, linha, porColuna, cols, cabecalho) {
+  if (!cols.length) return;
+  const ini = cols[0], fim = cols[cols.length - 1];
+  const regras = sh.getRange(linha, ini + 1, 1, fim - ini + 1).getDataValidations()[0];
+  const C = SpreadsheetApp.DataValidationCriteria;
+  const chave = s => String(s).trim().replace(/\s+/g, ' ').toUpperCase();
+
+  cols.forEach(c => {
+    const regra = regras[c - ini], v = porColuna[c];
+    if (!regra || typeof v !== 'string' || !v.trim()) return;
+    const tipo = regra.getCriteriaType(), args = regra.getCriteriaValues();
+    let opcoes;
+    if (tipo === C.VALUE_IN_LIST) opcoes = args[0] || [];
+    else if (tipo === C.VALUE_IN_RANGE && args[0]) {
+      // Lido uma vez por execução (na importação, todas as linhas usam o mesmo intervalo)
+      const k = args[0].getSheet().getName() + '!' + args[0].getA1Notation();
+      opcoes = MEMO_MENU_[k] || (MEMO_MENU_[k] = [].concat.apply([], args[0].getDisplayValues()));
+    }
+    else return;
+    opcoes = opcoes.map(String).filter(o => o.trim());
+
+    const certa = opcoes.indexOf(v) >= 0 ? v : opcoes.filter(o => chave(o) === chave(v))[0];
+    if (certa !== undefined) { porColuna[c] = certa; return; }
+    if (regra.getAllowInvalid()) return;
+    const nome = cabecalho && String(cabecalho[c] || '').replace(/\s+/g, ' ').trim();
+    const celula = sh.getRange(linha, c + 1).getA1Notation();
+    const lista = opcoes.slice(0, 15).map(o => o.trim()).join(', ') + (opcoes.length > 15 ? '…' : '');
+    throw new Error(`${nome || 'A coluna da célula ' + celula}: "${v}" não está no menu suspenso da planilha ` +
+                    `(célula ${celula}). Opções aceitas: ${lista || 'nenhuma'}.`);
+  });
 }

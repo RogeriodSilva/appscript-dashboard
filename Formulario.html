@@ -252,6 +252,7 @@
     else if (!e.shiftKey && (atual === ultimo || !p.contains(atual))) { e.preventDefault(); primeiro.focus(); }
   });
 
+  window.toast = (msg, ok) => toast(msg, ok);   // usado pelo Index (ex.: erro ao marcar)
   function toast(msg, ok = true) {
     const t = $('fxToast');
     t.textContent = msg;
@@ -417,30 +418,47 @@
       return;
     }
     erro.classList.add('hidden');
-    const botoes = $('frmVenda').querySelectorAll('button[type=submit]');
-    botoes.forEach(b => b.disabled = true);
 
+    // Não espera o servidor: o formulário fecha (ou limpa, em "salvar e cadastrar outra") na hora
+    // e o cabeçalho mostra "Salvando venda…". Se a gravação falhar, o formulário reabre preenchido.
+    if (outra) {
+      // mantém mês, equipe e responsável; limpa o resto
+      const manter = ['mes', 'esn', 'gsn', 'arquiteto', 'responsavel', 'origem', 'classif', 'segmento'];
+      const f = $('frmVenda');
+      [...f.elements].forEach(el => { if (el.name && !manter.includes(el.name) && !el.hasAttribute('data-formula')) el.value = ''; });
+      atualizarFormulas();
+      f.elements['razaoSocial'] && f.elements['razaoSocial'].focus();
+    } else fechar();
+
+    const nome = String(r.razaoSocial).trim();
+    const pronto = ocupado(`Salvando ${nome.length > 30 ? nome.slice(0, 30) + '…' : nome}…`);
     google.script.run
       .withSuccessHandler(res => {
-        botoes.forEach(b => b.disabled = false);
+        pronto();
         toast(`Venda salva na aba ${r.mes}.`);
-        if (outra) {
-          // mantém mês, equipe e responsável; limpa o resto
-          const manter = ['mes', 'esn', 'gsn', 'arquiteto', 'responsavel', 'origem', 'classif', 'segmento'];
-          const f = $('frmVenda');
-          [...f.elements].forEach(el => { if (el.name && !manter.includes(el.name) && !el.hasAttribute('data-formula')) el.value = ''; });
-          atualizarFormulas();
-          f.elements['razaoSocial'] && f.elements['razaoSocial'].focus();
-        } else fechar();
-        carregar(true);   // recarrega o dashboard
+        aplicarMeses(res && res.meses, res && res.versao);   // troca só o mês salvo, sem recarregar tudo
       })
       .withFailureHandler(err => {
-        botoes.forEach(b => b.disabled = false);
-        erro.textContent = err.message || err;
-        erro.classList.remove('hidden');
+        pronto();
+        reabrirNovaVenda(r, `“${nome}” não foi salva: ${err.message || err}`);
       })
       .salvarVendas([r]);
   });
+
+  /** Gravação de venda nova falhou: reabre o formulário com o que foi digitado e o erro. */
+  function reabrirNovaVenda(r, msg) {
+    modoFormulario(null);
+    abrir('mdVenda');
+    carregarConfig(() => {
+      montarFormulario();
+      preencherFormulario(r);
+      const mes = $('frmVenda').elements['mes'];
+      if (mes) { mes.disabled = false; mes.title = ''; }
+      const erro = $('frmErro');
+      erro.textContent = msg;
+      erro.classList.remove('hidden');
+    });
+  }
 
   /** Título e botões do modal: "Nova venda" ou "Editar venda". */
   function modoFormulario(venda) {
@@ -531,20 +549,25 @@
     if (!Object.keys(alteracoes).length) { fechar(); return toast('Nada foi alterado.'); }
 
     erro.classList.add('hidden');
-    const botoes = $('frmVenda').querySelectorAll('button[type=submit]');
-    botoes.forEach(b => b.disabled = true);
+    fechar();   // não espera o servidor; se falhar, reabre a edição com as alterações e o erro
+    const pronto = ocupado('Salvando alterações…');
     google.script.run
-      .withSuccessHandler(() => {
-        botoes.forEach(b => b.disabled = false);
+      .withSuccessHandler(res => {
+        pronto();
         const n = Object.keys(alteracoes).length;
         toast(`Venda atualizada (${n} campo${n === 1 ? '' : 's'}) na aba ${v.mes}, linha ${v.linha}.`);
-        fechar();
-        carregar(true);
+        aplicarMeses(res && res.meses, res && res.versao);
       })
       .withFailureHandler(err => {
-        botoes.forEach(b => b.disabled = false);
-        erro.textContent = err.message || err;
-        erro.classList.remove('hidden');
+        pronto();
+        modoFormulario(v);
+        abrir('mdVenda');
+        carregarConfig(() => {
+          montarFormulario();
+          preencherFormulario(Object.assign({}, v, alteracoes));
+          erro.textContent = 'As alterações não foram salvas: ' + (err.message || err);
+          erro.classList.remove('hidden');
+        });
       })
       .atualizarVenda(v.mes, v.linha, v, alteracoes);
   }
@@ -689,7 +712,7 @@
         $('impResumo').classList.add('hidden'); $('impPrevia').classList.add('hidden');
         b.textContent = 'Inserir linhas';
         fechar();
-        carregar(true);
+        aplicarMeses(res.meses, res.versao);   // troca só os meses importados
       })
       .withFailureHandler(e => { b.disabled = false; b.textContent = 'Tentar novamente'; toast('Erro: ' + (e.message || e), false); })
       .salvarVendas(importaveis);
@@ -748,7 +771,7 @@
         b.disabled = false; b.textContent = 'Salvar meta';
         toast(`Meta de ${res.aba} definida em ${brl.format(res.meta)}.`);
         fechar();
-        carregar(true);   // recarrega o dashboard com a meta nova
+        aplicarMeses(res.meses, res.versao);   // troca só o mês da meta
       })
       .withFailureHandler(err => {
         b.disabled = false; b.textContent = 'Salvar meta';

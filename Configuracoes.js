@@ -11,7 +11,7 @@
  */
 
 function salvarMeta(aba, valor) {
-  aba = String(aba || '').trim().toUpperCase();
+  aba = String(aba || '').trim().toUpperCase();250
   if (CONFIG.ABAS_MESES.indexOf(aba) < 0) throw new Error(`Mês "${aba}" inválido.`);
 
   const meta = Number(valor);
@@ -37,9 +37,8 @@ function salvarMeta(aba, valor) {
     }
     rng.setValue(meta);
 
-    SpreadsheetApp.flush();
-    limparCache();
-    return { aba: aba, meta: meta, celula: rng.getA1Notation() };
+    // meses: o mês relido (o painel troca só ele, sem recarregar tudo)
+    return Object.assign({ aba: aba, meta: meta, celula: rng.getA1Notation() }, relerMeses_(ss, [aba]));
   } finally {
     lock.releaseLock();
   }

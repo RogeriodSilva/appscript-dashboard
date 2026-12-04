@@ -67,22 +67,19 @@ function salvarVendas(registros) {
       const largura = sh.getLastColumn();
 
       lista.forEach((r, i) => {
-        const linha = linhas[i];
-        const formulas = sh.getRange(linha, 1, 1, largura).getFormulas()[0];
         const porColuna = {};
         Object.keys(info.col).forEach(campo => {
           if (!(campo in r)) return;
           porColuna[info.col[campo]] = converter_(campo, r[campo]);
         });
-        escreverBlocos_(sh, linha, porColuna, formulas);   // pula células com fórmula
+        escreverLinhaNova_(sh, linhas[i], porColuna, largura, info.cabecalho);
       });
     });
 
-    SpreadsheetApp.flush();
-    limparCache();
     const resumo = {};
     Object.keys(porMes).forEach(a => (resumo[a] = porMes[a].length));
-    return { inseridos: registros.length, porMes: resumo };
+    // Devolve os meses relidos: o painel troca só esses meses, sem recarregar tudo
+    return Object.assign({ inseridos: registros.length, porMes: resumo }, relerMeses_(ss, Object.keys(porMes)));
   } finally {
     lock.releaseLock();
   }
@@ -133,11 +130,9 @@ function atualizarVenda(aba, linha, original, alteracoes) {
       if (info.col[campo] === undefined) return;          // campo que não existe nessa aba
       porColuna[info.col[campo]] = converter_(campo, alteracoes[campo]);
     });
-    escreverBlocos_(sh, linha, porColuna, faixa.getFormulas()[0]);   // pula células com fórmula
+    escreverBlocos_(sh, linha, porColuna, faixa.getFormulas()[0], info.cabecalho);   // pula células com fórmula
 
-    SpreadsheetApp.flush();
-    limparCache();
-    return { aba: aba, linha: linha, campos: Object.keys(porColuna).length };
+    return Object.assign({ aba: aba, linha: linha, campos: Object.keys(porColuna).length }, relerMeses_(ss, [aba]));
   } finally {
     lock.releaseLock();
   }
