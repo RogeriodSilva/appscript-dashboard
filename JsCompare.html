@@ -1,0 +1,123 @@
+<script>
+/* ============================================================ comparação com um ano anterior
+ * O ano escolhido em "Comparar com" vem da planilha cadastrada em Configuração › Anos anteriores
+ * (o backup da virada de ano entra sozinho). As vendas antigas ficam no mesmo formato das atuais,
+ * então os mesmos filtros (GSN, ESN, segmento…) valem para as duas.
+ * Cache no navegador por 12 h: um backup não muda, e uma planilha antiga quase nunca.
+ */
+var Compare = (function () {
+  var PREF = 'compareYear', TTL = 12 * 3600 * 1000;
+  var data = {}, loading = {}, failed = {};
+  function cacheKey(y) { return 'dashboard-vendas-v2:arch3:' + y; } // arch3: inclui PROPOSTA (propostas ativas)
+
+  function has(y) { return (S.archives || []).some(function (a) { return a.year === y; }); }
+  /** Preferência: '' (ou nunca escolhida) = automático; 'none' = não comparar; 'AAAA' = ano fixo. */
+  function pref() { return Store.pref(PREF) || ''; }
+  function prevYear() { return String(+S.today.slice(0, 4) - 1); }
+  /** Automático: com mês filtrado, compara com o ano anterior se ele estiver cadastrado. */
+  function isAuto() { return !pref() && !!S.filters.month.size && has(prevYear()); }
+  /** Ano em comparação agora ('' = nenhum). */
+  function year() {
+    var p = pref();
+    if (p === 'none') return '';
+    if (p) return has(p) ? p : '';
+    return isAuto() ? prevYear() : '';
+  }
+  function set(y) {
+    Store.pref(PREF, y || '');
+    renderFilterBar();
+    renderData();
+  }
+  function forget(y) {
+    delete data[y]; delete failed[y];
+    try { localStorage.removeItem(cacheKey(y)); } catch (e) { }
+  }
+  /** Converte as linhas compactas do servidor para o mesmo formato de S.all ({ m, v }). */
+  function convert(res) {
+    var rows = res.rows.map(function (r) {
+      var v = new Array(S.cols.length);
+      for (var i = 0; i < v.length; i++) v[i] = '';
+      res.keys.forEach(function (k, i) { if (S.ci[k] != null) v[S.ci[k]] = r[i + 1]; });
+      return { m: r[0], v: v };
+    });
+    return { rows: rows, meta: res.meta || [] };
+  }
+  function load(y) {
+    if (data[y] || loading[y] || failed[y]) return;
+    try {
+      var c = JSON.parse(localStorage.getItem(cacheKey(y)) || 'null');
+      if (c && Date.now() - c.at < TTL) { data[y] = convert(c.res); return; }
+    } catch (e) { }
+    loading[y] = true;
+    api('getYearArchive', y).then(function (res) {
+      data[y] = convert(res);
+      try { localStorage.setItem(cacheKey(y), JSON.stringify({ at: Date.now(), res: res })); } catch (e) { /* cota cheia: fica só em memória */ }
+    }).catch(function (err) {
+      failed[y] = true;
+      toast('Não foi possível carregar ' + y + ': ' + err.message, 'err');
+    }).then(function () {
+      loading[y] = false;
+      renderFilterBar();
+      renderData();
+    });
+  }
+  /**
+   * Dados do ano comparado já filtrados como o dashboard, ou null.
+   * Sem filtro de mês, compara o mesmo período: de JAN até o mês atual.
+   */
+  function current() {
+    var y = year();
+    if (!y) return null;
+    if (!data[y]) { load(y); return null; }
+    var lastIdx = +S.today.slice(5, 7) - 1;
+    var samePeriod = function (m) { return S.filters.month.size || MONTHS.indexOf(m) <= lastIdx; };
+    var all = data[y].rows.filter(function (r) { return passMain(r, 'month'); }); // todos os meses, outros filtros
+    var rows = all.filter(function (r) { return passMain(r) && samePeriod(r.m); });
+    if (isAuto() && !rows.length) return null; // automático: só compara se o ano anterior tiver dados nesse mês
+    return {
+      year: y,
+      rows: rows,
+      byMonth: all,
+      meta: data[y].meta,
+      period: S.filters.month.size ? null : MONTHS.slice(0, lastIdx + 1)
+    };
+  }
+  function isLoading() { var y = year(); return !!(y && loading[y]); }
+
+  /** Botão "Comparar com" na barra de filtros (só aparece se houver ano cadastrado). */
+  function filterButton() {
+    if (!(S.archives || []).length) return '';
+    var y = year();
+    var label = !y ? (pref() ? 'nenhum' : 'automático')
+      : isAuto() && data[y] && !current() ? 'automático · sem dados em ' + esc(y)
+      : esc(y) + (isAuto() ? ' (auto)' : '') + (isLoading() ? ' (carregando…)' : '');
+    return '<span class="cmp-sep"></span><button class="dd-btn' + (y ? ' on' : '') + '" id="btnCompare"><span class="k">Comparar com</span><span class="v">' +
+      label + '</span><svg viewBox="0 0 24 24" class="ic"><path d="M6 9l6 6 6-6"/></svg></button>';
+  }
+  function openMenu(btn) {
+    var y = pref();
+    var opts = [{ v: '', t: 'Automático (ano anterior ao filtrar um mês)' }, { v: 'none', t: 'Não comparar' }].concat((S.archives || []).map(function (a) { return { v: a.year, t: a.year }; }));
+    var pop = Pop.open(btn, '<div class="pop-list">' + opts.map(function (o) {
+      return '<label class="pop-item"><input type="radio" name="cmpY" value="' + esc(o.v) + '"' + (o.v === y ? ' checked' : '') + '><span>' + esc(o.t) + '</span></label>';
+    }).join('') + '</div><p class="rule-help">Mesmos filtros nos dois anos. No automático, ao escolher um mês compara com o mesmo mês de ' + esc(prevYear()) + ', se houver dados. Com um ano fixo e sem filtro de mês, compara de JAN até o mês atual.</p>', { minWidth: 240 });
+    $all('input[name=cmpY]', pop).forEach(function (r) { r.addEventListener('change', function () { Pop.close(); set(r.value); }); });
+  }
+  function bindFilterButton() {
+    var b = $('#btnCompare');
+    if (b) b.addEventListener('click', function () { openMenu(b); });
+  }
+
+  /** "▲ 12,3% vs 2025" (verde/vermelho), com o valor do ano anterior na dica. */
+  function deltaHtml(cur, prev, y, fmt) {
+    var title = esc(y + ': ' + (fmt || money)(prev));
+    if (!prev && !cur) return '<div class="cmp" title="' + title + '">= igual a ' + esc(y) + '</div>';
+    if (!prev) return '<div class="cmp up" title="' + title + '">▲ novo · sem valor em ' + esc(y) + '</div>';
+    var d = (cur - prev) / Math.abs(prev);
+    if (Math.abs(d) < 0.0005) return '<div class="cmp" title="' + title + '">= igual a ' + esc(y) + '</div>';
+    return '<div class="cmp ' + (d > 0 ? 'up' : 'down') + '" title="' + title + '">' + (d > 0 ? '▲ ' : '▼ ') + pct(Math.abs(d)) + ' vs ' + esc(y) +
+      ' <span class="cmp-prev">(' + esc((fmt || moneyShort)(prev)) + ')</span></div>';
+  }
+
+  return { year: year, set: set, forget: forget, current: current, isLoading: isLoading, filterButton: filterButton, bindFilterButton: bindFilterButton, deltaHtml: deltaHtml };
+})();
+</script>

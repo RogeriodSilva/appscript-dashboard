@@ -44,6 +44,8 @@ function applyServer(res) {
   if (res.lists) S.lists = res.lists;
   if (res.user) S.user = res.user;
   S.backup = res.backup || null; // só vem para editores
+  S.reportLast = res.reportLast || null;
+  S.archives = res.archives || [];
   if (res.today) S.today = res.today;
   if (res.spreadsheetUrl) S.url = res.spreadsheetUrl;
   rebuildAll();
@@ -149,7 +151,9 @@ function renderFilterBar() {
   });
   var any = MAIN_FILTERS.some(function (f) { return S.filters[f.key].size; });
   if (any) html += '<button class="link" id="clearMain">Limpar filtros</button>';
+  html += Compare.filterButton();
   $('#filterbar').innerHTML = html;
+  Compare.bindFilterButton();
   $all('[data-filter]').forEach(function (b) { b.addEventListener('click', function () { openMainFilter(b, b.getAttribute('data-filter')); }); });
   if (any) $('#clearMain').addEventListener('click', function () {
     MAIN_FILTERS.forEach(function (f) { S.filters[f.key].clear(); });
@@ -218,18 +222,37 @@ function renderOverview() {
   var meta = months.reduce(function (a, m) { return a + metaOf(m); }, 0);
   var rec = sum(rows, function (r) { return num(r, 'recorrente'); });
   var saast = sum(rows, function (r) { return num(r, 'saastizado'); });
-  var clients = {};
-  rows.forEach(function (r) { var k = fold(val(r, 'razao')); if (k) clients[k] = 1; });
-  var nClients = Object.keys(clients).length;
+  var nActive = activeProposals(rows);
   // atingimento do indicador = Recorrente ÷ Meta
   var att = meta ? rec / meta : null;
 
+  // comparação com o ano anterior escolhido (mesmos filtros; sem filtro de mês, mesmo período do ano)
+  var cmp = Compare.current();
+  var kpiTotals = function (list) {
+    return {
+      rec: sum(list, function (r) { return num(r, 'recorrente'); }), real: sum(list, realizado),
+      saast: sum(list, function (r) { return num(r, 'saastizado'); }), active: activeProposals(list)
+    };
+  };
+  var prevY = cmp ? kpiTotals(cmp.rows) : null;
+  // comparação com o mês anterior: só com UM mês escolhido (filtro ou clique no gráfico), fora JAN,
+  // e só se o mês anterior tiver vendas com os mesmos filtros
+  var pm = previousMonth(), prevM = null;
+  if (pm) {
+    var pmRows = S.all.filter(function (r) { return r.m === pm && passMain(r, 'month'); });
+    if (pmRows.length) prevM = kpiTotals(pmRows);
+  }
+  var dl = function (k, cur, fmt) {
+    return (prevM ? Compare.deltaHtml(cur, prevM[k], pm, fmt) : '') + (prevY ? Compare.deltaHtml(cur, prevY[k], cmp.year, fmt) : '');
+  };
+
   var kp = '';
-  kp += recorrenteKpi(rec, meta, att, months);
-  kp += kpi('Realizado', money(sum(rows, realizado)), 'CDU + Recorrente');
-  kp += kpi('Saastizado', money(saast), 'CDU ÷ 21,83 + Recorrente');
-  // Clientes = razões sociais distintas; embaixo, o total de linhas de venda (propostas repetidas contam cada uma)
-  kp += kpi('Clientes', fmtInt.format(nClients), 'Total de linhas: ' + fmtInt.format(rows.length));
+  var realNow = sum(rows, realizado);
+  kp += recorrenteKpi(rec, meta, att, months, dl('rec', rec));
+  kp += kpi('Realizado', money(realNow), 'CDU + Recorrente', null, null, dl('real', realNow));
+  kp += kpi('Saastizado', money(saast), 'CDU ÷ 21,83 + Recorrente', null, null, dl('saast', saast));
+  // Propostas ativas = números de PROPOSTA distintos, fora as canceladas; embaixo, o total de linhas de venda
+  kp += kpi('Propostas ativas', fmtInt.format(nActive), 'Total de linhas: ' + fmtInt.format(rows.length), null, null, dl('active', nActive, function (n) { return fmtInt.format(n); }));
   $('#kpis').innerHTML = kp;
 
   var lines3 = [['CDU', 'cdu'], ['SAAS', 'saas'], ['SMS', 'sms']];
@@ -241,13 +264,16 @@ function renderOverview() {
   var exceptMonth = S.all.filter(function (r) { return passMain(r, 'month'); });
   var realByMonth = MONTHS.map(function (m) { return sum(exceptMonth.filter(function (r) { return r.m === m; }), realizado); });
   var metas = MONTHS.map(metaOf);
+  var prevByMonth = cmp ? MONTHS.map(function (m) { return sum(cmp.byMonth.filter(function (r) { return r.m === m; }), realizado); }) : null;
   $('#legRecMeta').innerHTML = '<span><i class="sw" style="background:var(--meta-bar)"></i>Meta</span><span><i class="sw" style="background:var(--series-1)"></i>Realizado</span>' +
-    '<span><i class="sw" style="background:var(--good)"></i>Meta atingida</span>';
+    '<span><i class="sw" style="background:var(--good)"></i>Meta atingida</span>' +
+    (cmp ? '<span><i class="sw line" style="background:var(--cat-3)"></i>Realizado ' + esc(cmp.year) + '</span>' : '');
   $('#hintRecMeta').textContent = 'CDU + SMS + SAAS + CLOUD + SERV. RECORRENTE · ' +
     (S.filters.month.size === 1 ? 'clique em ' + Array.from(S.filters.month)[0] + ' de novo para voltar a todos os meses' : 'clique em um mês para filtrar');
   Charts.mount($('#chRecMeta'), {
     kind: 'columns', title: 'Realizado x Meta por mês', categories: MONTHS, values: realByMonth, targets: metas, height: 300,
-    seriesName: 'Realizado', targetName: 'Meta', highlight: S.filters.month.size ? S.filters.month : null, onPick: pickMonth
+    seriesName: 'Realizado', targetName: 'Meta', highlight: S.filters.month.size ? S.filters.month : null, onPick: pickMonth,
+    prev: prevByMonth, prevName: cmp ? 'Realizado ' + cmp.year : ''
   });
 
   // Acumulado do ano (Realizado x Meta), com projeção no ritmo atual até dezembro
@@ -265,15 +291,22 @@ function renderOverview() {
   var series = [{ name: 'Realizado', values: accR, colorVar: '--series-1', noLabel: hasProj, labelOffset: !hasProj && labelGap ? (up ? -8 : 8) : 0 }];
   if (hasProj) series.push({ name: 'Projeção', values: proj, colorVar: '--series-1', dash: true, labelOffset: labelGap ? (up ? -8 : 8) : 0 });
   series.push({ name: 'Meta', values: accM, colorVar: '--series-2', dash: true, labelOffset: labelGap ? (up ? 8 : -8) : 0 });
+  var accP = null;
+  if (cmp) { var pa = 0; accP = prevByMonth.map(function (v) { pa += v; return pa; }); series.push({ name: 'Realizado ' + cmp.year, values: accP, colorVar: '--cat-3', noLabel: true }); }
   $('#legAcum').innerHTML = '<span><i class="sw line" style="background:var(--series-1)"></i>Realizado</span>' +
     (hasProj ? '<span><i class="sw line dashed" style="color:var(--series-1)"></i>Projeção</span>' : '') +
-    '<span><i class="sw line dashed" style="color:var(--series-2)"></i>Meta</span>';
+    '<span><i class="sw line dashed" style="color:var(--series-2)"></i>Meta</span>' +
+    (cmp ? '<span><i class="sw line" style="background:var(--cat-3)"></i>' + esc(cmp.year) + '</span>' : '');
   var metaAno = accM[11];
   var insight;
   if (!(avg > 0)) insight = 'Ainda não há vendas para projetar o ano com os filtros atuais.';
   else if (hasProj) insight = 'No ritmo atual (média de <b>' + money(avg) + '</b> por mês), o ano fecha em cerca de <b>' + money(proj[11]) + '</b>' +
     (metaAno ? ', ou <b>' + pct(proj[11] / metaAno) + '</b> da meta anual de ' + money(metaAno) + '.' : '.');
   else insight = 'O ano fechou em <b>' + money(accR[11]) + '</b>' + (metaAno ? ', <b>' + pct(accR[11] / metaAno) + '</b> da meta anual de ' + money(metaAno) + '.' : '.');
+  if (cmp && cutoff >= 0 && accP[cutoff] > 0) {
+    var dd = (accR[cutoff] - accP[cutoff]) / accP[cutoff];
+    insight += ' Até ' + MONTHS[cutoff] + ', <b>' + (dd >= 0 ? '▲ ' : '▼ ') + pct(Math.abs(dd)) + '</b> ' + (dd >= 0 ? 'acima' : 'abaixo') + ' de ' + esc(cmp.year) + ' (' + money(accP[cutoff]) + ').';
+  }
   $('#acumInsight').innerHTML = insight;
   Charts.mount($('#chAcum'), { kind: 'lines', title: 'Acumulado do ano', categories: MONTHS, series: series, height: 240 });
 
@@ -301,8 +334,26 @@ function renderOverview() {
 
 }
 
+/** Propostas ativas: números de PROPOSTA distintos (repetidas contam uma vez), sem o status CANCELADA. */
+/** Mês anterior ao único mês filtrado (null com 0 ou vários meses, ou com JAN). */
+function previousMonth() {
+  if (S.filters.month.size !== 1) return null;
+  var i = MONTHS.indexOf(Array.from(S.filters.month)[0]);
+  return i > 0 ? MONTHS[i - 1] : null;
+}
+
+function activeProposals(rows) {
+  var seen = {};
+  rows.forEach(function (r) {
+    if (fold(val(r, 'status')).indexOf('cancel') >= 0) return;
+    var k = fold(val(r, 'proposta'));
+    if (k) seen[k] = 1;
+  });
+  return Object.keys(seen).length;
+}
+
 /** Indicador principal: Recorrente, com % de atingimento e o valor da meta embaixo. */
-function recorrenteKpi(rec, meta, att, months) {
+function recorrenteKpi(rec, meta, att, months, extra) {
   var period = months.length === 12 ? 'no ano' : months.length <= 3 ? 'em ' + months.join(', ') : 'em ' + months.length + ' meses';
   var cls = att == null ? '' : att >= 1 ? ' good' : '';
   var sub = meta
@@ -310,14 +361,14 @@ function recorrenteKpi(rec, meta, att, months) {
     : 'Meta não definida ' + esc(period);
   return '<div class="kpi kpi-main"><div class="k">Recorrente</div>' +
     '<div class="v">' + esc(money(rec)) + '</div><div class="d">' + sub + '</div>' +
-    (meta ? '<div class="meter"><span class="' + cls.trim() + '" style="width:' + Math.min(100, Math.max(0, att * 100)) + '%"></span></div>' : '') + '</div>';
+    (meta ? '<div class="meter"><span class="' + cls.trim() + '" style="width:' + Math.min(100, Math.max(0, att * 100)) + '%"></span></div>' : '') + (extra || '') + '</div>';
 }
 
-function kpi(k, v, d, meter, info) {
+function kpi(k, v, d, meter, info, extra) {
   var h = '<div class="kpi"><div class="k">' + esc(k) + (info ? ' <span title="' + esc(info) + '" style="cursor:help">ⓘ</span>' : '') + '</div><div class="v">' + esc(v) + '</div>';
   if (d) h += '<div class="d">' + esc(d) + '</div>';
   if (meter != null) h += '<div class="meter"><span style="width:' + Math.min(100, Math.max(0, meter * 100)) + '%"></span></div>';
-  return h + '</div>';
+  return h + (extra || '') + '</div>';
 }
 
 /* ---------- aguardando análise ---------- */
@@ -354,13 +405,20 @@ function renderAging(rows) {
   shown.sort(function (x, y) { return y.days - x.days; });
   var colorOf = function (d) { var b = AGING.find(function (x) { return x.test(d); }); return b ? b.color : '--text-muted'; };
   var t = '<div class="al-head">' + (agingSel ? AGING.find(function (x) { return x.key === agingSel; }).label : 'Mais antigas primeiro') + '</div>';
-  shown.forEach(function (w) {
+  // editor: clicar na proposta abre a venda para editar
+  var canEdit = !!S.user.canEdit;
+  shown.forEach(function (w, i) {
     var r = w.row;
-    t += '<div class="al-row" title="' + esc(val(r, 'razao')) + '"><span class="al-days" style="color:var(' + colorOf(w.days) + ')">' + w.days + 'd</span>' +
+    t += '<div class="al-row' + (canEdit ? ' clickable' : '') + '"' + (canEdit ? ' role="button" tabindex="0" data-al="' + i + '" title="Abrir ' + esc(val(r, 'razao') || 'a venda') + ' para editar"' : ' title="' + esc(val(r, 'razao')) + '"') + '><span class="al-days" style="color:var(' + colorOf(w.days) + ')">' + w.days + 'd</span>' +
       '<span class="al-main"><b>' + esc(val(r, 'razao') || '(sem razão social)') + '</b><small>' + esc([r.m, val(r, 'proposta'), val(r, 'esn')].filter(Boolean).join(' · ')) + '</small></span>' +
       '<span class="al-val">' + moneyShort(num(r, 'recorrente')) + '</span></div>';
   });
   $('#agingList').innerHTML = t + foot;
+  if (canEdit) $all('[data-al]', $('#agingList')).forEach(function (el) {
+    var open = function () { SaleEditor.open(shown[Number(el.getAttribute('data-al'))].row); };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
 }
 
 /* ============================================================ orquestração */

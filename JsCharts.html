@@ -47,14 +47,14 @@ var Charts = (function () {
   function columns(el, s, W) {
     var H = s.height || 260, m = { t: 12, r: 8, b: 26, l: 64 };
     var n = s.categories.length;
-    var max = Math.max.apply(null, s.values.concat(s.targets.map(function (v) { return v || 0; })).concat([0]));
+    var max = Math.max.apply(null, s.values.concat(s.targets.map(function (v) { return v || 0; })).concat(s.prev || []).concat([0]));
     if (!(max > 0)) { el.innerHTML = '<div class="empty">Sem valores para o período e filtros escolhidos</div>'; return; }
     var ticks = niceTicks(max, 4), top = ticks[ticks.length - 1];
     var iw = W - m.l - m.r, ih = H - m.t - m.b, band = iw / n;
     // duas barras por mês: Meta (neutra) e Recorrente (azul; verde quando atinge a meta)
     var bw = Math.max(6, Math.min(30, band * .3)), gap = 3;
     var y = function (v) { return m.t + ih - (v / top) * ih; };
-    var c1 = cssVar('--series-1'), cMeta = cssVar('--meta-bar'), cGood = cssVar('--good');
+    var c1 = cssVar('--series-1'), cMeta = cssVar('--meta-bar'), cGood = cssVar('--good'), cPrev = cssVar('--cat-3'), surf = cssVar('--surface-1');
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="' + esc(s.title || '') + '">';
     svg += yAxis(ticks, y, m.l, W - m.r);
     var bar = function (x, v, color) {
@@ -72,6 +72,12 @@ var Charts = (function () {
       svg += '<rect class="hover-band" x="' + (cx - band / 2 + 2) + '" y="' + m.t + '" width="' + (band - 4) + '" height="' + (ih + m.b - 2) + '" rx="8" data-i="' + i + '"/>';
       svg += bar(cx - bw - gap / 2, t, cMeta);
       svg += bar(cx + gap / 2, v, colorOf(i));
+      // ano anterior: traço sobre a coluna do Realizado, com contorno da cor do fundo para separar da barra
+      if (s.prev && s.prev[i] > 0) {
+        var py = y(s.prev[i]), x0 = cx + gap / 2 - 4, x1 = cx + gap / 2 + bw + 4;
+        svg += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + py + '" y2="' + py + '" stroke="' + surf + '" stroke-width="5" stroke-linecap="round"/>' +
+          '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + py + '" y2="' + py + '" stroke="' + cPrev + '" stroke-width="2.5" stroke-linecap="round"/>';
+      }
       svg += '<text x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle"' + (on ? ' class="val"' : '') + '>' + esc(cat) + '</text>';
       svg += '</g>';
     });
@@ -87,7 +93,8 @@ var Charts = (function () {
       return '<div class="t">' + esc(s.categories[i]) + '</div>' +
         tipRow(s.seriesName, money(v), colorOf(i)) +
         tipRow(s.targetName, t ? money(t) : 'não definida', cMeta) +
-        (t ? tipRow(v >= t ? 'Meta atingida' : 'Atingido', pct(v / t)) : '') + hint;
+        (t ? tipRow(v >= t ? 'Meta atingida' : 'Atingido', pct(v / t)) : '') +
+        (s.prev ? tipRow(s.prevName, money(s.prev[i] || 0), cPrev, true) + (s.prev[i] ? tipRow('Variação', (v >= s.prev[i] ? '▲ ' : '▼ ') + pct(Math.abs(v - s.prev[i]) / s.prev[i])) : '') : '') + hint;
     });
     if (s.onPick) $all('.hit', el).forEach(function (h) {
       h.addEventListener('click', function (e) { e.stopPropagation(); Tip.hide(); s.onPick(+h.getAttribute('data-i')); });

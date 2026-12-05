@@ -65,16 +65,19 @@ var Table = (function () {
     if (!mark) return '';
     var l = legendFor(type, mark);
     var title = (type === 'proposta' ? 'Proposta: ' : 'Oportunidade: ') + (l ? l.label : 'cor ' + mark.c + ' (fora da LEGENDA)');
-    return '<button class="mark' + (l ? '' : ' unknown') + '" data-mark="' + row.id + '" style="background:' + mark.c + ';color:' + textOn(mark.c) + '" title="' + esc(title) + '">' +
-      (type === 'proposta' ? 'PROP' : 'OPOR') + '</button>';
+    var style = ' style="background:' + mark.c + ';color:' + textOn(mark.c) + '" title="' + esc(title) + '">' + (type === 'proposta' ? 'PROP' : 'OPOR');
+    // quem só lê vê o selo, mas não abre o menu de marcação
+    if (!S.user.canEdit) return '<span class="mark readonly' + (l ? '' : ' unknown') + '"' + style + '</span>';
+    return '<button class="mark' + (l ? '' : ' unknown') + '" data-mark="' + row.id + '"' + style + '</button>';
   }
   function marksCell(row) {
     var b = markBadge(row, 'proposta') + markBadge(row, 'oportunidade');
-    return '<div class="marks">' + (b || '<button class="mark-add" data-mark="' + row.id + '">+ marcar</button>') + '</div>';
+    return '<div class="marks">' + (b || (S.user.canEdit ? '<button class="mark-add" data-mark="' + row.id + '">+ marcar</button>' : '')) + '</div>';
   }
 
   function openMarkMenu(btn, row) {
     var canEdit = S.user.canEdit;
+    if (!canEdit) return;
     var sec = function (type, title) {
       var cur = markKey(type, type === 'proposta' ? row.mp : row.mo);
       var h = '<div class="pop-sec">' + title + ' <span class="muted">· ' + esc(cellVal(row, type) || 'vazio') + '</span></div>';

@@ -32,15 +32,58 @@ function parseFolderId_(input) {
   return m ? m[1] : '';
 }
 
+/** Conta com que o script roda (a de quem publicou): é ela que precisa ter acesso à pasta. */
+function runAs_() { try { return Session.getEffectiveUser().getEmail() || ''; } catch (e) { return ''; } }
+
+/**
+ * Erro do Drive com a causa real. Escopo não autorizado (comum logo depois de um clasp push que
+ * adicionou o Drive) é diferente de pasta inexistente / sem acesso — atenção: a mensagem do Google
+ * para "sem acesso" também fala em "permission", por isso o teste olha só frases de escopo.
+ */
+function driveError_(e, fallback) {
+  var msg = String((e && e.message) || e || '');
+  var who = runAs_();
+  if (/auth\/drive|Permiss(õ|o)es necess|Required permissions|n(ã|a)o tem permiss(ã|a)o para chamar|do not have permission to call/i.test(msg)) {
+    return new Error('Falta autorizar o acesso ao Google Drive. Quem publicou o dashboard precisa abrir o editor do Apps Script, rodar uma função (ex.: getData no Data.gs) e aceitar as permissões. Detalhe: ' + msg);
+  }
+  return new Error(fallback + (who ? ' O dashboard está rodando com a conta ' + who + ': a pasta precisa ser dela ou estar compartilhada com ela como editor.' : '') + (msg ? ' Detalhe: ' + msg : ''));
+}
+
+/**
+ * Diagnóstico para rodar no editor do Apps Script (menu de funções → diagnosticoPastaBackup).
+ * Usa o último link colado na Configuração e mostra no log o que deu certo e o que falhou.
+ */
+function diagnosticoPastaBackup() {
+  var p = PropertiesService.getScriptProperties();
+  var input = p.getProperty('BACKUP_LAST_TRY') || p.getProperty(PROP_BACKUP_ID) || '';
+  var log = function (s) { console.log(s); };
+  log('Conta que roda o script: ' + (runAs_() || '(não consegui ler)'));
+  log('Último link colado: ' + (input || '(nenhum)'));
+  var id = parseFolderId_(input);
+  log('ID extraído: ' + (id || '(nenhum — o link não tem /folders/<id>)'));
+  try { log('Acesso ao Drive: OK (Meu Drive = "' + DriveApp.getRootFolder().getName() + '")'); }
+  catch (e) { log('Acesso ao Drive FALHOU: ' + e.message); }
+  if (!id) return;
+  try {
+    var f = DriveApp.getFolderById(id);
+    log('Pasta encontrada: "' + f.getName() + '" (dono: ' + (function () { try { return f.getOwner() ? f.getOwner().getEmail() : 'drive compartilhado'; } catch (x) { return '?'; } })() + ')');
+  } catch (e) {
+    log('Não abriu como pasta: ' + e.message);
+    try { var file = DriveApp.getFileById(id); log('Esse ID é de um ARQUIVO ("' + file.getName() + '"), não de uma pasta. Cole o link da pasta.'); }
+    catch (x) { log('Também não é um arquivo acessível: ' + x.message); }
+  }
+}
+
 /** Define a pasta de backup. Confere se a pasta existe e se quem publicou o script tem acesso. */
 function saveBackupFolder(input) {
   var ss = ss_();
   assertEditor_(ss);
   var id = parseFolderId_(input);
   if (!id) throw new Error('Cole o link da pasta do Google Drive (ou o ID dela).');
+  PropertiesService.getScriptProperties().setProperty('BACKUP_LAST_TRY', String(input).trim()); // para o diagnosticoPastaBackup
   var folder;
   try { folder = DriveApp.getFolderById(id); folder.getName(); }
-  catch (e) { throw new Error('Não consegui abrir essa pasta. Confira o link e se ela está compartilhada com a conta que publicou o dashboard.'); }
+  catch (e) { throw driveError_(e, 'Não consegui abrir essa pasta. Confira o link e se ela está compartilhada com a conta que publicou o dashboard.'); }
   var p = PropertiesService.getScriptProperties();
   p.setProperty(PROP_BACKUP_ID, id);
   p.setProperty(PROP_BACKUP_NAME, folder.getName());
@@ -66,13 +109,14 @@ function resetYear(req) {
     // 1) backup: cópia completa da planilha na pasta (se falhar, nada é apagado)
     var folder;
     try { folder = DriveApp.getFolderById(info.id); }
-    catch (e) { throw new Error('Não consegui abrir a pasta de backup. Nada foi apagado. Confira a pasta na Configuração.'); }
+    catch (e) { throw driveError_(e, 'Não consegui abrir a pasta de backup. Nada foi apagado. Confira a pasta na Configuração.'); }
     SpreadsheetApp.flush();
     var name = ss.getName() + ' — backup ' + year + ' (' + Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm') + ')';
     var copy;
     try { copy = DriveApp.getFileById(ss.getId()).makeCopy(name, folder); }
     catch (e) { throw new Error('Não foi possível criar o backup (' + e.message + '). Nada foi apagado.'); }
     var backup = { name: name, url: copy.getUrl(), at: Utilities.formatDate(now, tz, "yyyy-MM-dd'T'HH:mm"), by: user.email };
+    try { registerArchive_(year, copy, user.email); } catch (e) { } // o backup vira o ano para comparar
 
     // 2) limpeza das abas de mês
     var cleared = 0, months = [];
@@ -89,6 +133,7 @@ function resetYear(req) {
       backup: backup,
       cleared: cleared,
       backupInfo: backupInfo_(),
+      archives: archiveList_(true),
       months: months.map(function (m) { return monthResult_(m, ss.getSheetByName(m)); })
     };
   });

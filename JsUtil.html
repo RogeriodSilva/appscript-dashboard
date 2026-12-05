@@ -186,7 +186,7 @@ function makeLayer(bgId, panelSel) {
       var p = layer.panel();
       p.setAttribute('tabindex', '-1');
       setTimeout(function () {
-        var f = focusFirst ? p.querySelector('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])') : null;
+        var f = focusFirst ? p.querySelector('input:not([type=hidden]):not([disabled]), select:not([disabled]):not([hidden]), button.ss-btn:not([disabled]), textarea:not([disabled])') : null;
         (f || p).focus();
       }, 0);
     },
@@ -275,6 +275,87 @@ function tipRow(label, value, color, line) {
   var sw = color ? '<i class="status-dot" style="background:' + color + (line ? ';border-radius:0;height:2px;width:12px' : '') + '"></i>' : '';
   return '<div class="r"><span>' + sw + esc(label) + '</span><b>' + esc(value) + '</b></div>';
 }
+
+/* ---------- select com pesquisa (mesmo popover dos filtros) ----------
+ * O <select> original fica escondido e continua sendo a fonte do valor (form.elements, reset, change).
+ * No lugar dele aparece um botão; ao clicar abre a lista com busca. Escolher dispara "change" no select.
+ */
+var SearchSelect = (function () {
+  var VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  function label(sel) { var o = sel.options[sel.selectedIndex]; return o ? o.text : ''; }
+  function enhance(sel) {
+    if (sel._ss) return;
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'ss-btn';
+    if (sel.id) { btn.id = sel.id; sel.id = sel.id + '-sel'; } // o <label for> passa a abrir a lista
+    btn.setAttribute('aria-haspopup', 'listbox');
+    sel.hidden = true; sel.tabIndex = -1;
+    sel.parentNode.insertBefore(btn, sel);
+    var sync = function () {
+      btn.innerHTML = '<span class="ss-text' + (sel.value ? '' : ' ss-empty') + '">' + esc(label(sel) || '—') + '</span><svg viewBox="0 0 24 24" class="ic ss-caret"><path d="M6 9l6 6 6-6"/></svg>';
+      btn.disabled = sel.disabled;
+      btn.classList.toggle('changed', sel.classList.contains('changed'));
+    };
+    // atribuições diretas (sel.value = x), troca de opções e reset do formulário também atualizam o botão
+    Object.defineProperty(sel, 'value', { configurable: true, get: function () { return VALUE.get.call(sel); }, set: function (v) { VALUE.set.call(sel, v); sync(); } });
+    new MutationObserver(sync).observe(sel, { childList: true, attributes: true, attributeFilter: ['class', 'disabled'] });
+    sel.addEventListener('change', sync);
+    if (sel.form) sel.form.addEventListener('reset', function () { setTimeout(sync, 0); });
+    btn.addEventListener('click', function () { if (Pop.el && !Pop.el.hidden && Pop.anchor === btn) Pop.close(); else open(sel, btn); });
+    btn.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(sel, btn); }
+    });
+    sel._ss = { btn: btn, sync: sync };
+    sync();
+  }
+  function open(sel, btn) {
+    var opts = Array.prototype.slice.call(sel.options);
+    var html = '<input class="pop-search" type="search" placeholder="Buscar…" aria-label="Buscar">' +
+      '<div class="pop-list" role="listbox">' + opts.map(function (o, i) {
+        return '<div class="pop-item ss-opt' + (i === sel.selectedIndex ? ' on' : '') + (o.value ? '' : ' ss-empty') + '" role="option" data-i="' + i + '" data-search="' + esc(fold(o.text)) + '">' + esc(o.text) + '</div>';
+      }).join('') + '<div class="empty" hidden>Nada encontrado</div></div>';
+    btn.setAttribute('aria-expanded', 'true');
+    var pop = Pop.open(btn, html, { minWidth: Math.max(240, btn.offsetWidth), onClose: function () { btn.setAttribute('aria-expanded', 'false'); } });
+    var items = $all('.ss-opt', pop), search = pop.querySelector('.pop-search'), active = null;
+    var setActive = function (it) {
+      if (active) active.classList.remove('active');
+      active = it;
+      if (it) { it.classList.add('active'); it.scrollIntoView({ block: 'nearest' }); }
+    };
+    var visible = function () { return items.filter(function (it) { return !it.hidden; }); };
+    var pick = function (it) {
+      var i = Number(it.getAttribute('data-i'));
+      Pop.close();
+      if (i !== sel.selectedIndex) { sel.selectedIndex = i; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      btn.focus();
+    };
+    items.forEach(function (it) {
+      it.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      it.addEventListener('click', function () { pick(it); });
+      it.addEventListener('mousemove', function () { if (active !== it) setActive(it); });
+    });
+    var keys = function (e) {
+      var vis = visible(), k = vis.indexOf(active);
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive(vis[Math.min(vis.length - 1, k + 1)] || null); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(vis[Math.max(0, k - 1)] || null); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (active && !active.hidden) pick(active); else if (vis.length === 1) pick(vis[0]); }
+      else if (e.key === 'Tab') { Pop.close(); }
+    };
+    pop.addEventListener('keydown', keys);
+    if (search) {
+      search.addEventListener('input', function () {
+        var q = fold(search.value);
+        items.forEach(function (it) { it.hidden = q && it.getAttribute('data-search').indexOf(q) < 0; });
+        pop.querySelector('.empty').hidden = visible().length > 0;
+        setActive(visible()[0] || null);
+      });
+    } else {
+      pop.tabIndex = -1; setTimeout(function () { pop.focus(); }, 0);
+    }
+    setActive(items[sel.selectedIndex] || items[0]);
+  }
+  return { enhance: enhance, all: function (root) { $all('select', root).forEach(enhance); } };
+})();
 
 /* ---------- lista de seleção múltipla (usada no filtro principal e nos funis) ---------- */
 /**

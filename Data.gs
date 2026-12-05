@@ -72,6 +72,8 @@ function getData(known) {
 
   out.user = currentUser_(ss);
   if (out.user.canEdit) out.backup = backupInfo_(); // pasta de backup e último backup (Configuração)
+  if (out.user.canEdit) out.reportLast = reportLast_(); // último envio de e-mails aos gestores
+  out.archives = archiveList_(out.user.canEdit); // anos anteriores para a comparação
   out.today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   out.spreadsheetUrl = ss.getUrl();
   return out;

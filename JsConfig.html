@@ -215,6 +215,53 @@ var Config = (function () {
   var ICON_LINK = '<svg viewBox="0 0 24 24" class="ic"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>';
   function fmtStamp(s) { return s ? fmtDate(s.slice(0, 10)) + (s.length > 10 ? ' às ' + s.slice(11, 16) : '') : ''; }
 
+  /* ---------- anos anteriores (comparação de ano) ---------- */
+  function renderHist() {
+    var card = $('#histCard');
+    var list = S.archives || [];
+    var now = +S.today.slice(0, 4);
+    card.innerHTML = '<header class="card-h"><h2>Anos anteriores</h2><span class="hint">Planilhas usadas no "Comparar com" do dashboard. O backup da virada de ano entra aqui sozinho.</span></header>' +
+      (list.length ? '<div class="hist-list">' + list.map(function (a) {
+        return '<div class="hist-item"><b class="hist-year">' + esc(a.year) + '</b><span class="hist-name">' +
+          (a.url ? '<a class="link" href="' + esc(a.url) + '" target="_blank">' + esc(a.name || 'planilha') + ' ' + ICON_LINK + '</a>' : esc(a.name || '')) +
+          '<small>' + (a.source === 'backup' ? 'backup da virada de ano' : 'cadastrada manualmente') + (a.at ? ' · ' + fmtStamp(a.at) : '') + '</small></span>' +
+          '<button class="link" data-hist-rm="' + esc(a.year) + '">remover</button></div>';
+      }).join('') + '</div>' : '<p class="muted" style="margin:0 0 10px">Nenhum ano cadastrado ainda.</p>') +
+      '<form class="backup-form" id="histForm"><label class="field-l" for="histLink">Adicionar a planilha de um ano anterior (mesmas abas JAN a DEZ)</label>' +
+      '<div class="backup-row"><input id="histYear" class="hist-year-in" inputmode="numeric" maxlength="4" placeholder="' + (now - 1) + '" value="' + (now - 1) + '" aria-label="Ano">' +
+      '<input id="histLink" placeholder="Cole o link da planilha (docs.google.com/spreadsheets/d/…)" autocomplete="off">' +
+      '<button class="btn" type="submit">Adicionar</button></div></form>';
+
+    var dis = !S.user.canEdit;
+    $all('#histForm input, #histForm button, [data-hist-rm]', card).forEach(function (el) { el.disabled = dis; });
+    $('#histForm').onsubmit = function (e) {
+      e.preventDefault();
+      var link = $('#histLink'), year = $('#histYear'), btn = $('#histForm button');
+      if (!link.value.trim()) { link.focus(); toast('Cole o link da planilha do ano anterior.', 'err'); return; }
+      btn.disabled = true; btn.textContent = 'Conferindo…'; S.busy++;
+      api('addYearArchive', { year: year.value, link: link.value }).then(function (list) {
+        S.archives = list; Compare.forget(year.value.trim());
+        toast('Ano ' + year.value.trim() + ' disponível para comparação.', 'ok');
+        renderHist(); renderFilterBar();
+      }).catch(function (err) {
+        toast(err.message, 'err');
+        btn.disabled = false; btn.textContent = 'Adicionar';
+      }).then(function () { S.busy--; });
+    };
+    $all('[data-hist-rm]', card).forEach(function (b) {
+      b.onclick = function () {
+        var y = b.getAttribute('data-hist-rm');
+        b.disabled = true; S.busy++;
+        api('removeYearArchive', y).then(function (list) {
+          S.archives = list; Compare.forget(y);
+          if (Compare.year() === y) Compare.set('');
+          renderHist(); renderFilterBar();
+          toast('Ano ' + y + ' removido da comparação. A planilha continua no Drive.', 'ok');
+        }).catch(function (err) { toast(err.message, 'err'); b.disabled = false; }).then(function () { S.busy--; });
+      };
+    });
+  }
+
   function renderYear() {
     var card = $('#yearCard');
     var b = S.backup || { id: '', name: '', url: '', last: null };
@@ -282,6 +329,7 @@ var Config = (function () {
         api('resetYear', { year: f.elements.year.value.trim(), clearMeta: f.elements.clearMeta.checked }).then(function (res) {
           (res.months || []).forEach(applyMonthResult);
           S.backup = res.backupInfo;
+          if (res.archives) S.archives = res.archives;
           Modal.close();
           renderData();
           toast('Ano resetado: ' + fmtInt.format(res.cleared) + ' vendas apagadas. Backup salvo em ' + (S.backup.name || 'pasta de backup') + '.', 'ok',
@@ -295,10 +343,109 @@ var Config = (function () {
     });
   }
 
+  /* ---------- e-mails para os gestores (GSN) ---------- */
+  var mailSel = null;    // GSNs marcados (padrão: todos com e-mail)
+  var mailMonth = null;
+  function okEmail(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || '').trim()); }
+  function gsnList() { return (S.hier.gsn || []).slice(); }
+
+  function renderMail() {
+    var card = $('#mailCard');
+    var list = gsnList();
+    if (!mailSel) mailSel = new Set(list.filter(function (g) { return okEmail(g.email); }).map(function (g) { return g.name; }));
+    // remove marcados que saíram da hierarquia ou ficaram sem e-mail
+    Array.from(mailSel).forEach(function (n) { var g = list.find(function (x) { return x.name === n; }); if (!g || !okEmail(g.email)) mailSel.delete(n); });
+    mailMonth = mailMonth || SaleEditor.defaultMonth();
+    var esnCount = function (n) { return (S.hier.esn || []).filter(function (p) { return p.parent === n; }).length; };
+    var withEmail = list.filter(function (g) { return okEmail(g.email); }).length;
+    var last = S.reportLast;
+    card.innerHTML = '<header class="card-h"><h2>E-mails para gestores</h2><span class="hint">Resumo do mês para cada GSN, com os números dele e dos ESN ligados a ele</span></header>' +
+      '<div class="mail-tools"><label class="imp-month-row" for="mailMonth" style="margin:0">Mês do resumo <select id="mailMonth" class="imp-month">' +
+      MONTHS.map(function (m) { return '<option' + (m === mailMonth ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
+      '<span class="grow"></span><button class="link" data-mail-all>' + (mailSel.size === withEmail ? 'desmarcar todos' : 'marcar todos') + '</button></div>' +
+      '<div class="mail-list">' + (list.length ? list.map(function (g) {
+        var has = okEmail(g.email);
+        return '<label class="mail-item' + (has ? '' : ' off') + '"><input type="checkbox" value="' + esc(g.name) + '"' + (mailSel.has(g.name) ? ' checked' : '') + (has ? '' : ' disabled') + '>' +
+          '<span class="mail-who"><b>' + esc(g.name) + '</b><small>' + (has ? esc(g.email) : '<span class="warn-text">sem e-mail na HIERARQUIA</span>') + '</small></span>' +
+          '<span class="mail-esn">' + esnCount(g.name) + ' ESN</span></label>';
+      }).join('') : '<p class="muted">Nenhum GSN na HIERARQUIA.</p>') + '</div>' +
+      '<div class="mail-actions">' + (last ? '<span class="muted">Último envio: ' + esc(last.month) + ' para ' + last.sent + ' gestor' + (last.sent === 1 ? '' : 'es') + ' em ' + fmtStamp(last.at) + (last.by ? ' por ' + esc(last.by) : '') + '</span>' : '<span class="muted">Os e-mails saem da conta que publicou o dashboard.</span>') +
+      '<span class="grow"></span><button class="btn" id="btnMailPreview"' + (list.length ? '' : ' disabled') + '>Ver prévia</button>' +
+      '<button class="btn primary" id="btnMailSend"' + (mailSel.size && S.user.canEdit ? '' : ' disabled') + '>Enviar e-mails (' + mailSel.size + ')</button></div>';
+
+    $('#mailMonth').onchange = function () { mailMonth = this.value; };
+    $all('.mail-item input', card).forEach(function (b) {
+      b.onchange = function () { if (b.checked) mailSel.add(b.value); else mailSel.delete(b.value); renderMail(); };
+    });
+    card.querySelector('[data-mail-all]').onclick = function () {
+      if (mailSel.size === withEmail) mailSel.clear();
+      else list.forEach(function (g) { if (okEmail(g.email)) mailSel.add(g.name); });
+      renderMail();
+    };
+    $('#btnMailPreview').onclick = function () { mailPreview(mailSel.size ? Array.from(mailSel)[0] : list[0].name); };
+    $('#btnMailSend').onclick = mailConfirm;
+  }
+
+  function mailPreview(gsn) {
+    var list = gsnList();
+    var html = '<div class="mh"><div class="card-t"><h3>Prévia do e-mail</h3><span class="hint" id="mpSub">Carregando…</span></div>' +
+      '<label class="imp-month-row" style="margin:0 0 0 auto">Gestor <select id="mpGsn" class="imp-month">' +
+      list.map(function (g) { return '<option' + (g.name === gsn ? ' selected' : '') + '>' + esc(g.name) + '</option>'; }).join('') + '</select></label>' +
+      '<button class="icon-btn" data-mclose aria-label="Fechar" style="margin-left:8px"><svg viewBox="0 0 24 24" class="ic"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<div class="mbody"><iframe class="mail-frame" id="mpFrame" sandbox="" title="Prévia do e-mail"></iframe></div>' +
+      '<div class="mfoot"><span class="muted">É exatamente o que o gestor recebe. Nada é enviado nesta tela.</span><span class="grow"></span><button class="btn" data-mclose>Fechar</button></div>';
+    Modal.open(html, function (root) {
+      $all('[data-mclose]', root).forEach(function (b) { b.onclick = Modal.close; });
+      var load = function (name) {
+        root.querySelector('#mpSub').textContent = 'Carregando…';
+        api('previewManagerReport', { month: mailMonth, gsn: name }).then(function (r) {
+          root.querySelector('#mpSub').textContent = 'Para: ' + (r.to || 'sem e-mail na HIERARQUIA') + ' · Assunto: ' + r.subject;
+          root.querySelector('#mpFrame').srcdoc = '<!DOCTYPE html><html><body style="margin:0;padding:16px;background:#fff">' + r.html + '</body></html>';
+        }).catch(function (e) { root.querySelector('#mpSub').textContent = e.message; });
+      };
+      root.querySelector('#mpGsn').onchange = function () { load(this.value); };
+      load(gsn);
+    }, { wide: true, noFocus: true });
+  }
+
+  function mailConfirm() {
+    var names = Array.from(mailSel);
+    if (!names.length) return;
+    var list = gsnList().filter(function (g) { return mailSel.has(g.name); });
+    var html = '<h3>Enviar o resumo de ' + esc(mailMonth) + '?</h3>' +
+      '<p class="muted" style="margin:6px 0 10px">' + list.length + (list.length === 1 ? ' gestor vai' : ' gestores vão') + ' receber o e-mail. Ele sai da conta que publicou o dashboard e as respostas vão para ' + esc(S.user.email || 'você') + '.</p>' +
+      '<ul class="mail-confirm">' + list.map(function (g) { return '<li><b>' + esc(g.name) + '</b> <span class="muted">' + esc(g.email) + '</span></li>'; }).join('') + '</ul>' +
+      '<p class="err-text" id="mailMsg" hidden></p>' +
+      '<div class="modal-actions"><button class="btn" data-cancel>Cancelar</button><button class="btn primary" data-ok>Enviar ' + list.length + ' e-mail' + (list.length === 1 ? '' : 's') + '</button></div>';
+    Modal.open(html, function (root) {
+      root.querySelector('[data-cancel]').onclick = Modal.close;
+      var ok = root.querySelector('[data-ok]');
+      ok.onclick = function () {
+        ok.disabled = true; ok.textContent = 'Enviando…';
+        root.querySelector('[data-cancel]').disabled = true;
+        S.busy++;
+        api('sendManagerReports', { month: mailMonth, gsns: names }).then(function (res) {
+          S.reportLast = res.last;
+          Modal.close();
+          renderMail();
+          var msg = res.sent.length + ' e-mail' + (res.sent.length === 1 ? ' enviado' : 's enviados') + ' (resumo de ' + mailMonth + ').';
+          if (res.skipped.length) msg += ' Não enviados: ' + res.skipped.map(function (s) { return s.gsn + ' (' + s.reason + ')'; }).join('; ') + '.';
+          toast(msg, res.skipped.length ? 'err' : 'ok');
+        }).catch(function (e) {
+          var m = root.querySelector('#mailMsg'); m.textContent = e.message; m.hidden = false;
+          ok.disabled = false; ok.textContent = 'Tentar de novo';
+          root.querySelector('[data-cancel]').disabled = false;
+        }).then(function () { S.busy--; });
+      };
+    });
+  }
+
   function render() {
     $('#readonlyNote').hidden = !!S.user.canEdit;
     renderMeta();
     renderHier();
+    renderMail();
+    renderHist();
     renderYear();
   }
   return { render: render };
